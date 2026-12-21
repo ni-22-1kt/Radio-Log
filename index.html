@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>RADIO LOG — ラジオ・ポッドキャスト記録＆分析</title>
+
+  <!-- PWA対応メタタグ（iPhoneホーム画面追加用） -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="RADIO LOG" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <link id="dynamic-manifest" rel="manifest" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          boxShadow: {
+            soft: '0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 1px 4px -1px rgba(15, 23, 42, 0.03)',
+            glow: '0 10px 25px -5px rgba(79, 70, 229, 0.35)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Chart.js, Lucide Icons & Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+      --bg-base: #F8FAFC;
+      --bg-card: #FFFFFF;
+      --border-card: #E2E8F0;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: #0F172A;
+      font-family: 'Noto Sans JP', 'Inter', system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* iPhone セーフエリア対応 */
+    .safe-top {
+      padding-top: max(env(safe-area-inset-top), 0.75rem);
+    }
+    .safe-bottom {
+      padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F8FAFC;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Wrapped グラデーションカード */
+    .wrapped-card-1 {
+      background: linear-gradient(135deg, #2563EB 0%, #7C3AED 60%, #EC4899 100%);
+    }
+    .wrapped-card-2 {
+      background: linear-gradient(135deg, #1E40AF 0%, #4F46E5 100%);
+    }
+    .wrapped-card-3 {
+      background: linear-gradient(135deg, #6366F1 0%, #9333EA 100%);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
+  <!-- アプリヘッダー（白ベース・添付デザイン準拠） -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 safe-top">
+    <div class="max-w-3xl mx-auto px-4 pb-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-purple-600 flex items-center justify-center shadow-md shadow-indigo-500/25 shrink-0">
+          <i data-lucide="radio" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="leading-tight">
+          <h1 class="text-base font-extrabold tracking-tight text-slate-900">
+            RADIO <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600">LOG</span>
+          </h1>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <p class="text-[11px] font-medium text-slate-500" id="header-subtitle">ホーム</p>
+            <span id="cloud-sync-badge" class="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-500">同期中</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- 稼働中タイマーバッジ -->
+        <div id="header-timer-pill" class="hidden">
+          <button type="button" id="header-timer-jump" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold tabular-nums animate-pulse">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+            <span id="header-timer-text">00:00:00</span>
+          </button>
+        </div>
+
+        <!-- 年度切り替えピルボタン（2020年〜2050年） -->
+        <div class="relative">
+          <select id="header-year-select" aria-label="年度切り替え" class="appearance-none pl-3 pr-7 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 tabular-nums cursor-pointer transition">
+          </select>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"></i>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main id="main-content" class="max-w-3xl mx-auto px-4 pt-5 pb-28 space-y-5"></main>
+
+  <!-- 下部固定 5タブナビゲーション（白ベース） -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-lg border-t border-slate-200 safe-bottom shadow-[0_-4px_20px_rgba(15,23,42,0.03)]">
+    <div class="max-w-3xl mx-auto grid grid-cols-5">
+      <button type="button" data-tab="home" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="home" class="w-5 h-5"></i>
+        <span>ホーム</span>
+      </button>
+      <button type="button" data-tab="listening" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="headphones" class="w-5 h-5"></i>
+        <span>聴取記録</span>
+      </button>
+      <button type="button" data-tab="submissions" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="mail" class="w-5 h-5"></i>
+        <span>投稿記録</span>
+      </button>
+      <button type="button" data-tab="analytics" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+        <span>分析</span>
+      </button>
+      <button type="button" data-tab="mypage" class="nav-btn flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-semibold transition">
+        <i data-lucide="user-cog" class="w-5 h-5"></i>
+        <span>マイページ</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 汎用モーダルルート -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-xs p-0 sm:p-4"></div>
+
+  <!-- トースト通知コンテナ -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. PWA Manifest 動的生成 & Supabase 初期化
+     * ============================================================================
+     */
+    const SUPABASE_URL = 'https://guphlyoqbcprhbibfjqz.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_5KEk3IZOdS5UmZZypU9sEg_3m76yybJ';
+    const SUPABASE_TABLE = 'radio_logs';
+    const SUPABASE_ROW_ID = 'default_user';
+
+    let supabaseClient = null;
+    let syncStatus = 'init'; // 'init' | 'syncing' | 'synced' | 'offline' | 'error'
+    let isRemoteSaving = false;
+    let pendingCloudSaveTimer = null;
+
+    try {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      }
+    } catch (e) {
+      console.warn('Supabase client init failed:', e);
+    }
+
+    (function setupManifest() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563EB"/><stop offset="100%" stop-color="#9333EA"/></linearGradient></defs><rect width="192" height="192" rx="44" fill="url(#g)"/><circle cx="96" cy="96" r="50" fill="none" stroke="#FFFFFF" stroke-width="12"/><circle cx="96" cy="96" r="28" fill="none" stroke="#FFFFFF" stroke-width="10"/><circle cx="96" cy="96" r="10" fill="#FFFFFF"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+        const manifest = {
+          name: 'RADIO LOG',
+          short_name: 'RADIO LOG',
+          description: '自分専用のラジオ・ポッドキャスト記録＆分析アプリ（2020〜2050年対応）',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F8FAFC',
+          theme_color: '#FFFFFF',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' },
+          ],
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const link = document.getElementById('dynamic-manifest');
+        if (link) link.href = URL.createObjectURL(blob);
+      } catch (e) {
+        console.warn('Manifest setup skipped:', e);
+      }
+    })();
+
+    /**
+     * ============================================================================
+     * 2. 定数（2020年〜2050年対応）・ストレージ＆クラウド同期定義
+     * ============================================================================
+     */
+    const MIN_YEAR = 2020;
+    const MAX_YEAR = 2050;
+    const YEAR_LIST = Array.from({ length: MAX_YEAR - MIN_YEAR + 1 }, (_, i) => MIN_YEAR + i);
+
+    const STORAGE_KEY = 'radio_log_app_v2_light_data';
+    const TIMER_STORAGE_KEY = 'radio_log_app_v2_light_timer';
+
+    const LISTEN_METHODS = [
+      { id: 'realtime', label: 'リアルタイム', color: '#2563EB', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'timefree', label: 'タイムフリー', color: '#7C3AED', badge: 'bg-purple-50 text-purple-700 border-purple-200' },
+      { id: 'podcast', label: 'ポッドキャスト', color: '#059669', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      { id: 'other', label: 'その他', color: '#D97706', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+    ];
+
+    const SUBMISSION_RESULTS = [
+      { id: 'pending', label: '結果待ち', badge: 'bg-slate-100 text-slate-600 border-slate-200' },
+      { id: 'adopted', label: '採用', badge: 'bg-amber-50 text-amber-700 border-amber-300' },
+      { id: 'rejected', label: '未採用', badge: 'bg-rose-50 text-rose-600 border-rose-200' },
+      { id: 'withdrawn', label: '取り下げ', badge: 'bg-slate-100 text-slate-400 border-slate-200' },
+    ];
+
+    const EVENT_TYPES = [
+      { id: 'special_week', label: 'スペシャルウィーク', color: '#EC4899' },
+      { id: 'reorg', label: '改編期', color: '#2563EB' },
+      { id: 'special_program', label: '特番・特別企画', color: '#7C3AED' },
+      { id: 'guest', label: 'ゲスト回・公開収録', color: '#059669' },
+      { id: 'hiatus', label: '休止日', color: '#D97706' },
+      { id: 'other', label: 'その他', color: '#64748B' },
+    ];
+
+    const DAYS_JP = [
+      { key: 1, short: '月', full: '月曜' },
+      { key: 2, short: '火', full: '火曜' },
+      { key: 3, short: '水', full: '水曜' },
+      { key: 4, short: '木', full: '木曜' },
+      { key: 5, short: '金', full: '金曜' },
+      { key: 6, short: '土', full: '土曜' },
+      { key: 0, short: '日', full: '日曜' },
+    ];
+
+    const BROADCAST_TIME_OPTIONS = Array.from({ length: 49 }, (_, i) => {
+      const totalMinutes = (5 * 60) + (i * 30);
+      const h = Math.floor(totalMinutes / 60);
+      const m = totalMinutes % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    });
+
+    function parseBroadcastTime(str) {
+      if (!str || str === '未設定・不定期') return { start: '', end: '' };
+      const match = String(str).match(/(\d{1,2}:\d{2})\s*[〜~\-]\s*(\d{1,2}:\d{2})/);
+      if (match) return { start: match[1].padStart(5, '0'), end: match[2].padStart(5, '0') };
+      return { start: '', end: '' };
+    }
+
+    function uuid() {
+      if (crypto && crypto.randomUUID) return crypto.randomUUID();
+      return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    }
+
+    function nowIso() {
+      return new Date().toISOString();
+    }
+
+    function todayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function currentYear() {
+      const y = new Date().getFullYear();
+      return Math.min(MAX_YEAR, Math.max(MIN_YEAR, y));
+    }
+
+    function currentTimeHHMM() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatMinutes(totalMin) {
+      const m = Math.max(0, Math.round(Number(totalMin) || 0));
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      if (h === 0) return `${r}分`;
+      if (r === 0) return `${h}時間`;
+      return `${h}時間${r}分`;
+    }
+
+    function formatHoursOneDec(totalMin) {
+      const m = Math.max(0, Number(totalMin) || 0);
+      return (m / 60).toFixed(1);
+    }
+
+    function formatSecondsHMS(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
+
+    function calcMinutesBetween(startHHMM, endHHMM) {
+      if (!startHHMM || !endHHMM) return null;
+      const [sh, sm] = startHHMM.split(':').map(Number);
+      const [eh, em] = endHHMM.split(':').map(Number);
+      if ([sh, sm, eh, em].some(isNaN)) return null;
+      let diff = (eh * 60 + em) - (sh * 60 + sm);
+      if (diff < 0) diff += 1440;
+      return diff;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function defaultGoalForYear() {
+      return {
+        monthlyMinutesGoal: 1200,
+        monthlySubmissionsGoal: 10,
+        yearlyMinutesGoal: 14400,
+        yearlySubmissionsGoal: 120,
+      };
+    }
+
+    function createEmptyDB() {
+      return {
+        programs: [],
+        listening_sessions: [],
+        submissions: [],
+        calendar_events: [],
+        goalsByYear: {},
+        defaultYear: currentYear(),
+        lastModifiedAt: nowIso(),
+      };
+    }
+
+    function normalizeDB(parsed) {
+      const base = createEmptyDB();
+      if (!parsed || typeof parsed !== 'object') return base;
+      return {
+        programs: Array.isArray(parsed.programs) ? parsed.programs : [],
+        listening_sessions: Array.isArray(parsed.listening_sessions) ? parsed.listening_sessions : [],
+        submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
+        calendar_events: Array.isArray(parsed.calendar_events) ? parsed.calendar_events : [],
+        goalsByYear: parsed.goalsByYear && typeof parsed.goalsByYear === 'object' ? parsed.goalsByYear : {},
+        defaultYear: Math.min(MAX_YEAR, Math.max(MIN_YEAR, Number(parsed.defaultYear) || currentYear())),
+        lastModifiedAt: typeof parsed.lastModifiedAt === 'string' ? parsed.lastModifiedAt : nowIso(),
+      };
+    }
+
+    function hasAnyData(dataObj) {
+      if (!dataObj) return false;
+      return (
+        (Array.isArray(dataObj.programs) && dataObj.programs.length > 0) ||
+        (Array.isArray(dataObj.listening_sessions) && dataObj.listening_sessions.length > 0) ||
+        (Array.isArray(dataObj.submissions) && dataObj.submissions.length > 0) ||
+        (Array.isArray(dataObj.calendar_events) && dataObj.calendar_events.length > 0) ||
+        (dataObj.goalsByYear && Object.keys(dataObj.goalsByYear).length > 0)
+      );
+    }
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createEmptyDB();
+        return normalizeDB(JSON.parse(raw));
+      } catch (e) {
+        console.error('Failed to load DB:', e);
+        showToast('データの読み込みに失敗しました', 'error');
+        return createEmptyDB();
+      }
+    }
+
+    function getGoalForYear(year) {
+      const yKey = String(year);
+      if (db.goalsByYear[yKey]) {
+        return { ...defaultGoalForYear(), ...db.goalsByYear[yKey] };
+      }
+      return defaultGoalForYear();
+    }
+
+    function saveGoalForYear(year, goalObj) {
+      db.goalsByYear[String(year)] = {
+        ...defaultGoalForYear(),
+        ...goalObj,
+        updatedAt: nowIso(),
+      };
+      saveDB();
+    }
+
+    function updateSyncBadge() {
+      const badge = document.getElementById('cloud-sync-badge');
+      if (!badge) return;
+      const map = {
+        syncing: { text: '同期中...', cls: 'bg-blue-50 text-blue-600 border border-blue-200' },
+        synced: { text: 'Cloud保存済', cls: 'bg-emerald-50 text-emerald-700 border border-emerald-200' },
+        offline: { text: 'ローカル保存', cls: 'bg-amber-50 text-amber-700 border border-amber-200' },
+        error: { text: '同期待機', cls: 'bg-rose-50 text-rose-600 border border-rose-200' },
+        init: { text: 'Cloud確認中', cls: 'bg-slate-100 text-slate-500 border border-slate-200' },
+      };
+      const st = map[syncStatus] || map.init;
+      badge.className = `inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full ${st.cls}`;
+      badge.textContent = st.text;
+    }
+
+    async function pushToSupabase(dataObj, { showSuccessToast = false } = {}) {
+      if (!supabaseClient) {
+        syncStatus = 'offline';
+        updateSyncBadge();
+        return false;
+      }
+      if (isRemoteSaving) return false;
+      isRemoteSaving = true;
+      syncStatus = 'syncing';
+      updateSyncBadge();
+      try {
+        const payload = {
+          id: SUPABASE_ROW_ID,
+          data: normalizeDB(dataObj),
+          updated_at: nowIso(),
+        };
+        const { error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .upsert(payload, { onConflict: 'id' });
+        if (error) {
+          console.warn('Supabase upsert warning:', error.message);
+          syncStatus = 'error';
+          updateSyncBadge();
+          return false;
+        }
+        syncStatus = 'synced';
+        updateSyncBadge();
+        if (showSuccessToast) showToast('Supabaseに同期しました', 'success');
+        return true;
+      } catch (err) {
+        console.warn('Supabase push failed:', err);
+        syncStatus = 'offline';
+        updateSyncBadge();
+        return false;
+      } finally {
+        isRemoteSaving = false;
+      }
+    }
+
+    function scheduleSupabaseSave() {
+      if (pendingCloudSaveTimer) clearTimeout(pendingCloudSaveTimer);
+      pendingCloudSaveTimer = setTimeout(() => {
+        pushToSupabase(db);
+      }, 250);
+    }
+
+    async function pullFromSupabaseOnStartup() {
+      if (!supabaseClient) {
+        syncStatus = 'offline';
+        updateSyncBadge();
+        return;
+      }
+      syncStatus = 'syncing';
+      updateSyncBadge();
+      try {
+        const { data, error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .select('id, data, updated_at')
+          .eq('id', SUPABASE_ROW_ID)
+          .maybeSingle();
+
+        if (error) {
+          console.warn('Supabase pull warning:', error.message);
+          syncStatus = 'error';
+          updateSyncBadge();
+          return;
+        }
+
+        if (data && data.data && typeof data.data === 'object') {
+          const remoteDB = normalizeDB(data.data);
+          const localHas = hasAnyData(db);
+          const remoteHas = hasAnyData(remoteDB);
+          const localTime = Date.parse(db.lastModifiedAt || 0) || 0;
+          const remoteTime = Date.parse(remoteDB.lastModifiedAt || data.updated_at || 0) || 0;
+
+          if (remoteHas && (!localHas || remoteTime >= localTime)) {
+            db = remoteDB;
+            ui.selectedYear = db.defaultYear || currentYear();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            syncStatus = 'synced';
+            updateSyncBadge();
+            render();
+            return;
+          } else if (localHas && !remoteHas) {
+            await pushToSupabase(db);
+            return;
+          }
+        } else if (hasAnyData(db)) {
+          await pushToSupabase(db);
+          return;
+        }
+        syncStatus = 'synced';
+        updateSyncBadge();
+      } catch (err) {
+        console.warn('Supabase initial pull failed:', err);
+        syncStatus = 'offline';
+        updateSyncBadge();
+      }
+    }
+
+    function saveDB() {
+      db.lastModifiedAt = nowIso();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      } catch (e) {
+        console.error('Failed to save DB:', e);
+        showToast('データの保存に失敗しました（容量を確認してください）', 'error');
+      }
+      scheduleSupabaseSave();
+    }
+
+    function loadTimer() {
+      try {
+        const raw = localStorage.getItem(TIMER_STORAGE_KEY);
+        if (!raw) return { status: 'idle', startAt: null, firstStartAt: null, pausedAt: null, accumulatedMs: 0, programId: '', programName: '', station: '', method: 'realtime' };
+        return JSON.parse(raw);
+      } catch {
+        return { status: 'idle', startAt: null, firstStartAt: null, pausedAt: null, accumulatedMs: 0, programId: '', programName: '', station: '', method: 'realtime' };
+      }
+    }
+
+    function saveTimer() {
+      try {
+        localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(timerState));
+      } catch (e) {
+        console.warn('Timer save error:', e);
+      }
+    }
+
+    function getTimerElapsedSeconds() {
+      if (timerState.status === 'idle') return 0;
+      if (timerState.status === 'paused') return Math.floor((timerState.accumulatedMs || 0) / 1000);
+      if (timerState.status === 'running' && timerState.startAt) {
+        return Math.floor(((timerState.accumulatedMs || 0) + (Date.now() - timerState.startAt)) / 1000);
+      }
+      return 0;
+    }
+
+    /**
+     * ============================================================================
+     * 3. アプリ状態・ユーティリティ
+     * ============================================================================
+     */
+    let db = loadDB();
+    let timerState = loadTimer();
+    let timerInterval = null;
+    let activeCharts = [];
+
+    const ui = {
+      tab: 'home',
+      analyticsSubTab: 'monthly',
+      selectedYear: db.defaultYear || currentYear(),
+      selectedMonth: new Date().getMonth() + 1,
+      calYear: currentYear(),
+      calMonth: new Date().getMonth() + 1,
+      calSelectedDate: todayStr(),
+      listenSearch: '',
+      listenMethodFilter: 'all',
+      listenShowOnlyFav: false,
+      listenFormPrefill: null,
+      editingSessionId: null,
+      subFilter: 'all',
+      editingSubmissionId: null,
+      editingProgramId: null,
+      editingEventId: null,
+    };
+
+    function populateYearSelect(el, selected) {
+      if (!el) return;
+      el.innerHTML = YEAR_LIST.map((y) => `<option value="${y}" ${y === Number(selected) ? 'selected' : ''}>${y}年</option>`).join('');
+    }
+
+    function destroyCharts() {
+      activeCharts.forEach((c) => { try { c.destroy(); } catch {} });
+      activeCharts = [];
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-slate-900 text-white border-slate-700',
+      };
+      const el = document.createElement('div');
+      el.className = `${colors[type] || colors.info} border px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold pointer-events-auto transition-all duration-200`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    function openConfirm({ title, message, confirmLabel = '削除する', danger = true, onConfirm }) {
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+      root.innerHTML = `
+        <div class="bg-white border border-slate-200 w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl">
+          <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(title)}</h3>
+          <p class="text-xs text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>
+          <div class="flex gap-2 justify-end pt-1">
+            <button type="button" id="m-cancel" class="px-4 py-2.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 hover:bg-slate-200">キャンセル</button>
+            <button type="button" id="m-ok" class="px-4 py-2.5 rounded-xl text-xs font-bold text-white ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'}">${escapeHtml(confirmLabel)}</button>
+          </div>
+        </div>
+      `;
+      const close = () => {
+        root.classList.add('hidden');
+        root.classList.remove('flex');
+        root.innerHTML = '';
+      };
+      root.querySelector('#m-cancel').addEventListener('click', close);
+      root.querySelector('#m-ok').addEventListener('click', () => { close(); onConfirm?.(); });
+      root.onclick = (e) => { if (e.target === root) close(); };
+    }
+
+    function openGoalModal(year) {
+      const g = getGoalForYear(year);
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+      root.innerHTML = `
+        <div class="bg-white border border-slate-200 w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">${year}年の目標を編集</h3>
+            <button type="button" id="gm-close" class="p-1 text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+          </div>
+          <form id="gm-form" class="space-y-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">月間聴取目標（分）</label>
+              <input type="number" id="gm-mm" min="1" value="${g.monthlyMinutesGoal}" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-900 tabular-nums focus:border-blue-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">月間メール投稿目標（件）</label>
+              <input type="number" id="gm-ms" min="0" value="${g.monthlySubmissionsGoal}" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-900 tabular-nums focus:border-blue-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">年間聴取目標（分）</label>
+              <input type="number" id="gm-ym" min="1" value="${g.yearlyMinutesGoal}" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm font-bold text-slate-900 tabular-nums focus:border-blue-500 focus:outline-none" />
+            </div>
+            <div class="flex gap-2 justify-end pt-2">
+              <button type="button" id="gm-cancel" class="px-4 py-2.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">キャンセル</button>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-bold shadow-md">保存する</button>
+            </div>
+          </form>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+      const close = () => { root.classList.add('hidden'); root.classList.remove('flex'); root.innerHTML = ''; };
+      root.querySelector('#gm-close').addEventListener('click', close);
+      root.querySelector('#gm-cancel').addEventListener('click', close);
+      root.onclick = (e) => { if (e.target === root) close(); };
+      root.querySelector('#gm-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveGoalForYear(year, {
+          monthlyMinutesGoal: Math.max(1, Number(document.getElementById('gm-mm').value) || 1200),
+          monthlySubmissionsGoal: Math.max(0, Number(document.getElementById('gm-ms').value) || 10),
+          yearlyMinutesGoal: Math.max(1, Number(document.getElementById('gm-ym').value) || 14400),
+        });
+        close();
+        render();
+        showToast(`${year}年の目標を保存しました`, 'success');
+      });
+    }
+
+    function resolvePersonality(programId, dateStr) {
+      const prog = db.programs.find((p) => p.id === programId);
+      if (!prog) return '';
+      if (prog.personalityMode === 'weekly' && prog.weeklyPersonalities) {
+        const d = dateStr ? new Date(dateStr + 'T12:00:00') : new Date();
+        return prog.weeklyPersonalities[d.getDay()] || '';
+      }
+      return prog.personality || '';
+    }
+
+    function getEventsOnDate(dateStr) {
+      return db.calendar_events.filter((ev) => dateStr >= ev.startDate && dateStr <= (ev.endDate || ev.startDate));
+    }
+
+    function calcAdoptionRate(submissionsList) {
+      const adopted = submissionsList.filter((s) => s.result === 'adopted').length;
+      const rejected = submissionsList.filter((s) => s.result === 'rejected').length;
+      const decided = adopted + rejected;
+      if (decided === 0) return { rate: null, adopted, rejected, decided };
+      return { rate: Math.round((adopted / decided) * 1000) / 10, adopted, rejected, decided };
+    }
+
+    function startTimerTicker() {
+      if (timerInterval) clearInterval(timerInterval);
+      updateTimerDOM();
+      timerInterval = setInterval(updateTimerDOM, 1000);
+    }
+
+    function updateTimerDOM() {
+      const text = formatSecondsHMS(getTimerElapsedSeconds());
+      const pill = document.getElementById('header-timer-pill');
+      const pillText = document.getElementById('header-timer-text');
+      const mainDisplay = document.getElementById('timer-display');
+      if (timerState.status === 'running' || timerState.status === 'paused') {
+        pill?.classList.remove('hidden');
+        if (pillText) pillText.textContent = text;
+      } else {
+        pill?.classList.add('hidden');
+      }
+      if (mainDisplay) mainDisplay.textContent = text;
+    }
+
+    /**
+     * ============================================================================
+     * 4. メインレンダリング
+     * ============================================================================
+     */
+    function render() {
+      destroyCharts();
+      const subtitleMap = {
+        home: 'ホーム',
+        listening: '聴取記録・タイマー',
+        submissions: 'メール投稿記録',
+        analytics: '分析・カレンダー・Wrapped',
+        mypage: 'マイページ・番組管理・設定',
+      };
+      document.getElementById('header-subtitle').textContent = subtitleMap[ui.tab] || 'RADIO LOG';
+      populateYearSelect(document.getElementById('header-year-select'), ui.selectedYear);
+      updateSyncBadge();
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === ui.tab;
+        btn.classList.toggle('text-blue-600', active);
+        btn.classList.toggle('text-slate-400', !active);
+      });
+
+      const main = document.getElementById('main-content');
+      if (ui.tab === 'home') renderHome(main);
+      else if (ui.tab === 'listening') renderListening(main);
+      else if (ui.tab === 'submissions') renderSubmissions(main);
+      else if (ui.tab === 'analytics') renderAnalytics(main);
+      else if (ui.tab === 'mypage') renderMyPage(main);
+
+      if (window.lucide) lucide.createIcons();
+      updateTimerDOM();
+    }
+
+    /**
+     * TAB 1: ホーム画面
+     */
+    function renderHome(container) {
+      const now = new Date();
+      const y = ui.selectedYear;
+      const curM = (y === now.getFullYear()) ? (now.getMonth() + 1) : ui.selectedMonth;
+      const ym = `${y}-${String(curM).padStart(2, '0')}`;
+      const yStr = String(y);
+
+      const monthSessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(ym));
+      const yearSessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(yStr));
+      const monthSubs = db.submissions.filter((s) => (s.postDate || '').startsWith(ym));
+      const monthAdopted = monthSubs.filter((s) => s.result === 'adopted');
+
+      const monthMinutes = monthSessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+      const yearMinutes = yearSessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+
+      const g = getGoalForYear(y);
+      const minGoal = Math.max(1, Number(g.monthlyMinutesGoal) || 1200);
+      const subGoal = Math.max(1, Number(g.monthlySubmissionsGoal) || 10);
+      const minPct = Math.min(100, Math.round((monthMinutes / minGoal) * 100));
+      const subPct = Math.min(100, Math.round((monthSubs.length / subGoal) * 100));
+
+      const recentSessions = [...db.listening_sessions]
+        .sort((a, b) => `${b.date} ${b.startTime || ''}`.localeCompare(`${a.date} ${a.startTime || ''}`))
+        .slice(0, 5);
+      const recentSubs = [...db.submissions]
+        .sort((a, b) => (b.postDate || '').localeCompare(a.postDate || ''))
+        .slice(0, 5);
+      const recentAdopted = [...db.submissions]
+        .filter((s) => s.result === 'adopted')
+        .sort((a, b) => (b.readDate || b.postDate || '').localeCompare(a.readDate || a.postDate || ''))
+        .slice(0, 3);
+
+      container.innerHTML = `
+        <section class="grid grid-cols-2 gap-3">
+          <button type="button" id="home-btn-timer" class="flex items-center justify-center gap-2 py-4 px-4 rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white text-sm font-bold shadow-glow transition active:scale-[0.99]">
+            <i data-lucide="timer" class="w-5 h-5"></i>
+            <span>タイマー計測</span>
+          </button>
+          <button type="button" id="home-btn-sub" class="flex items-center justify-center gap-2 py-4 px-4 rounded-2xl bg-white border border-slate-200 hover:border-purple-300 text-slate-900 text-sm font-bold shadow-soft transition active:scale-[0.99]">
+            <i data-lucide="mail-plus" class="w-5 h-5 text-purple-600"></i>
+            <span>投稿を記録</span>
+          </button>
+        </section>
+
+        <section class="grid grid-cols-2 gap-3">
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col justify-between min-h-[126px]">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500">今月の聴取時間</span>
+              <i data-lucide="headphones" class="w-5 h-5 text-blue-600"></i>
+            </div>
+            <div class="my-1.5">
+              <span class="text-3xl font-extrabold text-slate-900 tabular-nums">${monthMinutes}</span>
+              <span class="text-xs font-semibold text-slate-400 ml-1">分</span>
+            </div>
+            <p class="text-[11px] font-medium text-slate-500 tabular-nums">${formatHoursOneDec(monthMinutes)} 時間</p>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col justify-between min-h-[126px]">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500">今月の投稿数</span>
+              <i data-lucide="send" class="w-5 h-5 text-purple-600"></i>
+            </div>
+            <div class="my-1.5">
+              <span class="text-3xl font-extrabold text-slate-900 tabular-nums">${monthSubs.length}</span>
+              <span class="text-xs font-semibold text-slate-400 ml-1">件</span>
+            </div>
+            <p class="text-[11px] font-medium text-slate-500">今月のメール記録</p>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col justify-between min-h-[126px]">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500">今月の採用数</span>
+              <i data-lucide="award" class="w-5 h-5 text-amber-500"></i>
+            </div>
+            <div class="my-1.5">
+              <span class="text-3xl font-extrabold text-amber-500 tabular-nums">${monthAdopted.length}</span>
+              <span class="text-xs font-semibold text-slate-400 ml-1">件</span>
+            </div>
+            <p class="text-[11px] font-medium text-slate-500">読まれたメール</p>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-soft flex flex-col justify-between min-h-[126px]">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 tabular-nums">${y}年 聴取時間</span>
+              <i data-lucide="calendar" class="w-5 h-5 text-blue-600"></i>
+            </div>
+            <div class="my-1.5">
+              <span class="text-3xl font-extrabold text-slate-900 tabular-nums">${formatHoursOneDec(yearMinutes)}</span>
+              <span class="text-xs font-semibold text-slate-400 ml-1">時間</span>
+            </div>
+            <p class="text-[11px] font-medium text-slate-500 tabular-nums">${yearMinutes} 分</p>
+          </div>
+        </section>
+
+        <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="target" class="w-4 h-4 text-blue-600"></i>
+              今月の目標達成状況
+            </h2>
+            <button type="button" id="home-edit-goal" class="text-xs font-bold text-blue-600 hover:underline">目標を編集</button>
+          </div>
+
+          <div class="space-y-3.5">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs font-semibold">
+                <span class="text-slate-700">聴取時間</span>
+                <span class="text-slate-500 tabular-nums">${monthMinutes} / ${minGoal}分 (${minPct}%)</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-blue-600 to-purple-600 transition-all duration-500" style="width:${minPct}%"></div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs font-semibold">
+                <span class="text-slate-700">メール投稿数</span>
+                <span class="text-slate-500 tabular-nums">${monthSubs.length} / ${subGoal}件 (${subPct}%)</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-500" style="width:${subPct}%"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        ${recentAdopted.length > 0 ? `
+          <section class="bg-amber-50/70 border border-amber-200 rounded-3xl p-5 space-y-3">
+            <h2 class="text-sm font-extrabold text-amber-800 flex items-center gap-2">
+              <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i> 最近採用されたメール
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              ${recentAdopted.map((s) => `
+                <div class="bg-white border border-amber-200 rounded-2xl p-3 space-y-1 shadow-xs">
+                  <p class="text-[11px] font-bold text-amber-700 truncate">${escapeHtml(s.programName)}</p>
+                  <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(s.emailTitle || s.cornerName || '（無題）')}</p>
+                  <p class="text-[10px] text-slate-500 tabular-nums">${escapeHtml(s.readDate || s.postDate || '')}</p>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        ` : ''}
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-extrabold text-slate-900">最近聴いた番組</h2>
+              <button type="button" data-jump-tab="listening" class="text-xs font-bold text-blue-600 hover:underline">一覧</button>
+            </div>
+            ${recentSessions.length === 0
+              ? `<p class="text-xs text-slate-400 py-5 text-center">まだ聴取記録がありません</p>`
+              : `<div class="space-y-2">
+                  ${recentSessions.map((s) => {
+                    const m = LISTEN_METHODS.find((x) => x.id === s.method) || LISTEN_METHODS[0];
+                    return `
+                      <div class="bg-slate-50 border border-slate-100 rounded-2xl p-3 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="text-xs font-bold text-slate-900 truncate">${s.isFavorite ? '★ ' : ''}${escapeHtml(s.programName)}</p>
+                          <p class="text-[11px] text-slate-500 tabular-nums mt-0.5">${escapeHtml(s.date)} ・ ${escapeHtml(formatMinutes(s.durationMinutes))}</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${m.badge}">${escapeHtml(m.label)}</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>`
+            }
+          </section>
+
+          <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-extrabold text-slate-900">最近の投稿</h2>
+              <button type="button" data-jump-tab="submissions" class="text-xs font-bold text-purple-600 hover:underline">一覧</button>
+            </div>
+            ${recentSubs.length === 0
+              ? `<p class="text-xs text-slate-400 py-5 text-center">まだ投稿記録がありません</p>`
+              : `<div class="space-y-2">
+                  ${recentSubs.map((s) => {
+                    const r = SUBMISSION_RESULTS.find((x) => x.id === s.result) || SUBMISSION_RESULTS[0];
+                    return `
+                      <div class="bg-slate-50 border border-slate-100 rounded-2xl p-3 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(s.emailTitle || s.cornerName || s.programName)}</p>
+                          <p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(s.programName)} ・ <span class="tabular-nums">${escapeHtml(s.postDate)}</span></p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${r.badge}">${escapeHtml(r.label)}</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>`
+            }
+          </section>
+        </div>
+      `;
+
+      document.getElementById('home-btn-timer')?.addEventListener('click', () => { ui.tab = 'listening'; render(); });
+      document.getElementById('home-btn-sub')?.addEventListener('click', () => { ui.tab = 'submissions'; render(); });
+      document.getElementById('home-edit-goal')?.addEventListener('click', () => openGoalModal(y));
+      container.querySelectorAll('[data-jump-tab]').forEach((b) => {
+        b.addEventListener('click', () => { ui.tab = b.dataset.jumpTab; render(); });
+      });
+    }
+
+    /**
+     * TAB 2: 聴取記録（タイマー計測＋手動入力）
+     */
+    function renderListening(container) {
+      const editTarget = ui.editingSessionId
+        ? db.listening_sessions.find((s) => s.id === ui.editingSessionId)
+        : null;
+
+      const pre = ui.listenFormPrefill || {};
+      const f = editTarget ? {
+        programId: editTarget.programId || '',
+        programName: editTarget.programName || '',
+        station: editTarget.station || '',
+        personality: editTarget.personality || '',
+        date: editTarget.date || todayStr(),
+        startTime: editTarget.startTime || '',
+        endTime: editTarget.endTime || '',
+        durationMinutes: editTarget.durationMinutes ?? 60,
+        method: editTarget.method || 'realtime',
+        content: editTarget.content || '',
+        impression: editTarget.impression || '',
+        memorableQuote: editTarget.memorableQuote || '',
+        guestInfo: editTarget.guestInfo || '',
+        isFavorite: Boolean(editTarget.isFavorite),
+        podcast: editTarget.podcast || { episodeTitle: '', publishDate: '', playbackSpeed: '1.0x', completed: true },
+      } : {
+        programId: pre.programId || '',
+        programName: pre.programName || '',
+        station: pre.station || '',
+        personality: pre.personality || '',
+        date: pre.date || todayStr(),
+        startTime: pre.startTime || currentTimeHHMM(),
+        endTime: pre.endTime || '',
+        durationMinutes: pre.durationMinutes ?? 60,
+        method: pre.method || 'realtime',
+        content: '',
+        impression: '',
+        memorableQuote: '',
+        guestInfo: '',
+        isFavorite: false,
+        podcast: { episodeTitle: '', publishDate: todayStr(), playbackSpeed: '1.0x', completed: true },
+      };
+
+      const filtered = [...db.listening_sessions]
+        .filter((s) => {
+          if (ui.listenMethodFilter !== 'all' && s.method !== ui.listenMethodFilter) return false;
+          if (ui.listenShowOnlyFav && !s.isFavorite) return false;
+          if (ui.listenSearch.trim()) {
+            const q = ui.listenSearch.trim().toLowerCase();
+            const hay = [s.programName, s.station, s.personality, s.content, s.impression, s.memorableQuote, s.guestInfo, s.podcast?.episodeTitle]
+              .filter(Boolean).join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => `${b.date} ${b.startTime || ''}`.localeCompare(`${a.date} ${a.startTime || ''}`));
+
+      container.innerHTML = `
+        <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="timer" class="w-5 h-5 text-blue-600"></i> タイマー計測
+            </h2>
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${
+              timerState.status === 'running'
+                ? 'bg-rose-50 text-rose-600 border-rose-200'
+                : timerState.status === 'paused'
+                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : 'bg-slate-100 text-slate-500 border-slate-200'
+            }">
+              ${timerState.status === 'running' ? '計測中' : timerState.status === 'paused' ? '一時停止中' : '待機中'}
+            </span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div id="timer-display" class="text-4xl font-extrabold text-slate-900 tabular-nums tracking-tight">${formatSecondsHMS(getTimerElapsedSeconds())}</div>
+              <p class="text-[11px] text-slate-500 mt-0.5">バックグラウンドや再読み込み後も正確に経過時間を復元します</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${timerState.status === 'idle' ? `<button type="button" id="tm-start" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-bold shadow-md flex items-center gap-1.5"><i data-lucide="play" class="w-4 h-4"></i> 計測開始</button>` : ''}
+              ${timerState.status === 'running' ? `<button type="button" id="tm-pause" class="px-4 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="pause" class="w-4 h-4"></i> 一時停止</button>` : ''}
+              ${timerState.status === 'paused' ? `<button type="button" id="tm-resume" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="play" class="w-4 h-4"></i> 再開</button>` : ''}
+              ${timerState.status !== 'idle' ? `
+                <button type="button" id="tm-stop" class="px-4 py-2.5 rounded-xl bg-purple-600 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="square" class="w-4 h-4"></i> 終了して入力へ</button>
+                <button type="button" id="tm-reset" class="px-3 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">破棄</button>
+              ` : ''}
+            </div>
+          </div>
+
+          ${timerState.status === 'idle' ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select id="tm-prog-select" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800">
+                <option value="">番組を選択（任意）</option>
+                ${db.programs.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('')}
+              </select>
+              <select id="tm-method-select" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800">
+                ${LISTEN_METHODS.map((m) => `<option value="${m.id}">${escapeHtml(m.label)}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+        </section>
+
+        <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-900">${editTarget ? '聴取記録を編集' : '聴取記録を保存（手動入力）'}</h2>
+            <div class="flex items-center gap-2">
+              ${editTarget ? `<button type="button" id="ls-modal-delete" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-100 transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>この記録を削除</span></button>` : ''}
+              ${editTarget ? `<button type="button" id="ls-cancel-edit" class="text-xs font-bold text-slate-500 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 transition">キャンセル</button>` : ''}
+            </div>
+          </div>
+
+          <form id="listen-form" class="space-y-4">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              ${LISTEN_METHODS.map((m) => `
+                <label class="cursor-pointer">
+                  <input type="radio" name="ls-method" value="${m.id}" ${f.method === m.id ? 'checked' : ''} class="peer sr-only" />
+                  <div class="text-center px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 peer-checked:border-blue-600 peer-checked:bg-blue-50 peer-checked:text-blue-700 transition">
+                    ${escapeHtml(m.label)}
+                  </div>
+                </label>
+              `).join('')}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">登録番組から選択</label>
+                <select id="ls-program-select" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900">
+                  <option value="">-- 手入力 --</option>
+                  ${db.programs.map((p) => `<option value="${escapeHtml(p.id)}" ${f.programId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">番組名 *</label>
+                <input type="text" id="ls-program-name" value="${escapeHtml(f.programName)}" required placeholder="例：オールナイトニッポン" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">放送局・配信元</label>
+                <input type="text" id="ls-station" value="${escapeHtml(f.station)}" placeholder="例：ニッポン放送" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">放送日 *</label>
+                <input type="date" id="ls-date" min="2020-01-01" max="2050-12-31" value="${escapeHtml(f.date)}" required class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">開始時刻</label>
+                <input type="time" id="ls-start" value="${escapeHtml(f.startTime)}" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">終了時刻</label>
+                <input type="time" id="ls-end" value="${escapeHtml(f.endTime)}" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">聴取時間（分）*</label>
+                <input type="number" id="ls-duration" min="1" max="1440" value="${escapeHtml(f.durationMinutes)}" required class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900 tabular-nums font-bold" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">担当パーソナリティ（自動引き継ぎ＋上書き可）</label>
+                <input type="text" id="ls-personality" value="${escapeHtml(f.personality)}" placeholder="例：〇〇（代打：△△）" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">企画／ゲスト記録</label>
+                <input type="text" id="ls-guest" value="${escapeHtml(f.guestInfo)}" placeholder="例：ゲスト〇〇、特別企画" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900" />
+              </div>
+            </div>
+
+            <div id="ls-podcast-box" class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5 ${f.method === 'podcast' ? '' : 'hidden'}">
+              <p class="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
+                <i data-lucide="podcast" class="w-4 h-4"></i> ポッドキャスト補足項目（任意）
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input type="text" id="ls-pod-ep" value="${escapeHtml(f.podcast?.episodeTitle || '')}" placeholder="エピソード名" class="sm:col-span-2 rounded-xl bg-white border border-emerald-200 px-3 py-2 text-xs" />
+                <input type="date" id="ls-pod-pub" min="2020-01-01" max="2050-12-31" value="${escapeHtml(f.podcast?.publishDate || '')}" class="rounded-xl bg-white border border-emerald-200 px-3 py-2 text-xs tabular-nums" />
+              </div>
+              <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+                <label class="flex items-center gap-1.5">
+                  再生速度:
+                  <select id="ls-pod-speed" class="rounded-lg bg-white border border-emerald-200 px-2 py-1 text-xs">
+                    ${['0.8x', '1.0x', '1.2x', '1.25x', '1.5x', '1.75x', '2.0x'].map((sp) => `<option value="${sp}" ${(f.podcast?.playbackSpeed || '1.0x') === sp ? 'selected' : ''}>${sp}</option>`).join('')}
+                  </select>
+                </label>
+                <label class="flex items-center gap-1.5 font-semibold cursor-pointer">
+                  <input type="checkbox" id="ls-pod-done" ${f.podcast?.completed !== false ? 'checked' : ''} class="w-4 h-4 accent-emerald-600" />
+                  聴取完了フラグ
+                </label>
+              </div>
+            </div>
+
+            <textarea id="ls-content" rows="2" placeholder="放送内容（トピック・構成）" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900">${escapeHtml(f.content)}</textarea>
+            <textarea id="ls-impression" rows="2" placeholder="感想・メモ" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900">${escapeHtml(f.impression)}</textarea>
+            <input type="text" id="ls-quote" value="${escapeHtml(f.memorableQuote)}" placeholder="印象に残った言葉（年間Wrappedに表示されます）" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-900" />
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label class="flex items-center gap-2 text-xs font-bold text-amber-600 cursor-pointer">
+                <input type="checkbox" id="ls-fav" ${f.isFavorite ? 'checked' : ''} class="w-4 h-4 accent-amber-500" />
+                ★ お気に入り（年間ベスト候補）
+              </label>
+              <button type="submit" class="px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-bold shadow-md">
+                ${editTarget ? '変更を更新する' : '聴取記録を保存'}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="space-y-3">
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-extrabold text-slate-900">過去の聴取記録（${filtered.length}件）</h2>
+              <label class="flex items-center gap-1.5 text-xs font-bold text-amber-600 cursor-pointer">
+                <input type="checkbox" id="ls-filter-fav" ${ui.listenShowOnlyFav ? 'checked' : ''} class="accent-amber-500" />
+                ★のみ
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" id="ls-search" value="${escapeHtml(ui.listenSearch)}" placeholder="番組名・感想・言葉で検索..." class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs" />
+              <select id="ls-filter-method" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
+                <option value="all" ${ui.listenMethodFilter === 'all' ? 'selected' : ''}>すべての聴取方法</option>
+                ${LISTEN_METHODS.map((m) => `<option value="${m.id}" ${ui.listenMethodFilter === m.id ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          ${filtered.length === 0
+            ? `<div class="bg-white border border-slate-200 rounded-3xl p-8 text-center text-xs text-slate-400">該当する聴取記録がありません</div>`
+            : filtered.map((s) => {
+                const m = LISTEN_METHODS.find((x) => x.id === s.method) || LISTEN_METHODS[0];
+                return `
+                  <article class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft space-y-2">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${m.badge}">${escapeHtml(m.label)}</span>
+                          <span class="text-[11px] text-slate-500 tabular-nums">${escapeHtml(s.date)} ${escapeHtml(s.startTime || '')}${s.endTime ? '〜' + escapeHtml(s.endTime) : ''} ・ <strong class="text-slate-900">${escapeHtml(formatMinutes(s.durationMinutes))}</strong></span>
+                          ${s.isFavorite ? '<span class="text-amber-500 text-xs font-bold">★</span>' : ''}
+                        </div>
+                        <h3 class="text-sm font-extrabold text-slate-900">${escapeHtml(s.programName)}${s.station ? ` <span class="text-xs font-normal text-slate-400">/ ${escapeHtml(s.station)}</span>` : ''}</h3>
+                        ${s.personality ? `<p class="text-[11px] text-slate-600">担当: ${escapeHtml(s.personality)}</p>` : ''}
+                      </div>
+                      <div class="flex gap-1.5 shrink-0">
+                        <button type="button" data-edit-ls="${escapeHtml(s.id)}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 hover:bg-slate-200 transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>編集</span></button>
+                        <button type="button" data-del-ls="${escapeHtml(s.id)}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 shadow-xs transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>削除</span></button>
+                      </div>
+                    </div>
+                    ${s.podcast?.episodeTitle ? `<p class="text-[11px] text-emerald-700 bg-emerald-50 rounded-xl px-2.5 py-1.5">🎧 ${escapeHtml(s.podcast.episodeTitle)}（${escapeHtml(s.podcast.playbackSpeed || '1.0x')}・${s.podcast.completed !== false ? '完了' : '未完了'}）</p>` : ''}
+                    ${s.guestInfo ? `<p class="text-[11px] text-purple-700">企画/ゲスト: ${escapeHtml(s.guestInfo)}</p>` : ''}
+                    ${s.content ? `<p class="text-xs text-slate-600 whitespace-pre-line">${escapeHtml(s.content)}</p>` : ''}
+                    ${s.impression ? `<p class="text-xs text-slate-800 bg-slate-50 rounded-2xl p-3 border border-slate-100 whitespace-pre-line">${escapeHtml(s.impression)}</p>` : ''}
+                    ${s.memorableQuote ? `<blockquote class="text-xs font-semibold text-purple-700 border-l-2 border-purple-400 pl-2.5">「${escapeHtml(s.memorableQuote)}」</blockquote>` : ''}
+                  </article>
+                `;
+              }).join('')
+          }
+        </section>
+      `;
+
+      document.getElementById('tm-start')?.addEventListener('click', () => {
+        if (timerState.status === 'running') return;
+        const pid = document.getElementById('tm-prog-select')?.value || '';
+        const method = document.getElementById('tm-method-select')?.value || 'realtime';
+        const p = db.programs.find((x) => x.id === pid);
+        timerState = { status: 'running', startAt: Date.now(), firstStartAt: Date.now(), pausedAt: null, accumulatedMs: 0, programId: pid, programName: p?.name || '', station: p?.station || '', method };
+        saveTimer(); startTimerTicker(); render(); showToast('計測を開始しました', 'success');
+      });
+      document.getElementById('tm-pause')?.addEventListener('click', () => {
+        if (timerState.status !== 'running') return;
+        timerState.accumulatedMs = (timerState.accumulatedMs || 0) + (Date.now() - timerState.startAt);
+        timerState.startAt = null; timerState.pausedAt = Date.now(); timerState.status = 'paused';
+        saveTimer(); render();
+      });
+      document.getElementById('tm-resume')?.addEventListener('click', () => {
+        if (timerState.status !== 'paused') return;
+        timerState.startAt = Date.now(); timerState.pausedAt = null; timerState.status = 'running';
+        saveTimer(); render();
+      });
+      document.getElementById('tm-stop')?.addEventListener('click', () => {
+        const mins = Math.max(1, Math.round(getTimerElapsedSeconds() / 60));
+        const stObj = new Date(timerState.firstStartAt || Date.now());
+        const enObj = new Date();
+        const ds = `${stObj.getFullYear()}-${String(stObj.getMonth() + 1).padStart(2, '0')}-${String(stObj.getDate()).padStart(2, '0')}`;
+        ui.listenFormPrefill = {
+          programId: timerState.programId || '',
+          programName: timerState.programName || '',
+          station: timerState.station || '',
+          personality: resolvePersonality(timerState.programId, ds),
+          date: ds,
+          startTime: `${String(stObj.getHours()).padStart(2, '0')}:${String(stObj.getMinutes()).padStart(2, '0')}`,
+          endTime: `${String(enObj.getHours()).padStart(2, '0')}:${String(enObj.getMinutes()).padStart(2, '0')}`,
+          durationMinutes: mins,
+          method: timerState.method || 'realtime',
+        };
+        timerState = { status: 'idle', startAt: null, firstStartAt: null, pausedAt: null, accumulatedMs: 0, programId: '', programName: '', station: '', method: 'realtime' };
+        saveTimer(); render(); showToast(`計測終了（${mins}分）。内容を確認して保存してください`, 'success');
+      });
+      document.getElementById('tm-reset')?.addEventListener('click', () => {
+        openConfirm({ title: '計測を破棄しますか？', message: '現在のタイマー計測は保存されません。', confirmLabel: '破棄する', onConfirm: () => {
+          timerState = { status: 'idle', startAt: null, firstStartAt: null, pausedAt: null, accumulatedMs: 0, programId: '', programName: '', station: '', method: 'realtime' };
+          saveTimer(); render();
+        }});
+      });
+
+      container.querySelectorAll('input[name="ls-method"]').forEach((r) => r.addEventListener('change', () => {
+        document.getElementById('ls-podcast-box')?.classList.toggle('hidden', r.value !== 'podcast');
+      }));
+      document.getElementById('ls-program-select')?.addEventListener('change', (e) => {
+        const p = db.programs.find((x) => x.id === e.target.value);
+        if (p) {
+          document.getElementById('ls-program-name').value = p.name;
+          document.getElementById('ls-station').value = p.station || '';
+          document.getElementById('ls-personality').value = resolvePersonality(p.id, document.getElementById('ls-date').value);
+        }
+      });
+      document.getElementById('ls-date')?.addEventListener('change', (e) => {
+        const pid = document.getElementById('ls-program-select').value;
+        if (pid) document.getElementById('ls-personality').value = resolvePersonality(pid, e.target.value);
+      });
+      const autoMin = () => {
+        const diff = calcMinutesBetween(document.getElementById('ls-start').value, document.getElementById('ls-end').value);
+        if (diff && diff > 0) document.getElementById('ls-duration').value = diff;
+      };
+      document.getElementById('ls-start')?.addEventListener('change', autoMin);
+      document.getElementById('ls-end')?.addEventListener('change', autoMin);
+      document.getElementById('ls-cancel-edit')?.addEventListener('click', () => { ui.editingSessionId = null; ui.listenFormPrefill = null; render(); });
+      document.getElementById('ls-modal-delete')?.addEventListener('click', () => {
+        if (!editTarget) return;
+        const targetId = editTarget.id;
+        openConfirm({
+          title: 'この聴取記録を削除しますか？',
+          message: `番組名：${editTarget.programName}\n日付：${editTarget.date}\n聴取時間：${formatMinutes(editTarget.durationMinutes)}\n\n削除するとホーム・分析・マイページの統計からも即座に除外されます。`,
+          confirmLabel: '削除する',
+          onConfirm: () => {
+            db.listening_sessions = db.listening_sessions.filter((s) => s.id !== targetId);
+            ui.editingSessionId = null;
+            ui.listenFormPrefill = null;
+            saveDB();
+            render();
+            showToast('聴取記録を削除しました', 'info');
+          },
+        });
+      });
+
+      document.getElementById('listen-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const method = container.querySelector('input[name="ls-method"]:checked')?.value || 'realtime';
+        const programName = document.getElementById('ls-program-name').value.trim();
+        const durationMinutes = Number(document.getElementById('ls-duration').value);
+        const date = document.getElementById('ls-date').value;
+        if (!programName || !date || isNaN(durationMinutes) || durationMinutes <= 0) {
+          showToast('必須項目を正しく入力してください', 'error'); return;
+        }
+        const rec = {
+          id: editTarget ? editTarget.id : uuid(),
+          programId: document.getElementById('ls-program-select').value || '',
+          programName,
+          station: document.getElementById('ls-station').value.trim(),
+          personality: document.getElementById('ls-personality').value.trim(),
+          date,
+          startTime: document.getElementById('ls-start').value,
+          endTime: document.getElementById('ls-end').value,
+          durationMinutes,
+          method,
+          content: document.getElementById('ls-content').value.trim(),
+          impression: document.getElementById('ls-impression').value.trim(),
+          memorableQuote: document.getElementById('ls-quote').value.trim(),
+          guestInfo: document.getElementById('ls-guest').value.trim(),
+          isFavorite: document.getElementById('ls-fav').checked,
+          podcast: {
+            episodeTitle: document.getElementById('ls-pod-ep')?.value.trim() || '',
+            publishDate: document.getElementById('ls-pod-pub')?.value || '',
+            playbackSpeed: document.getElementById('ls-pod-speed')?.value || '1.0x',
+            completed: document.getElementById('ls-pod-done')?.checked !== false,
+          },
+          createdAt: editTarget ? editTarget.createdAt : nowIso(),
+          updatedAt: nowIso(),
+        };
+        if (editTarget) db.listening_sessions = db.listening_sessions.map((s) => (s.id === editTarget.id ? rec : s));
+        else db.listening_sessions.push(rec);
+        ui.editingSessionId = null; ui.listenFormPrefill = null; saveDB(); render();
+        showToast(editTarget ? '聴取記録を更新しました' : '聴取記録を保存しました', 'success');
+      });
+
+      document.getElementById('ls-search')?.addEventListener('input', (e) => { ui.listenSearch = e.target.value; render(); });
+      document.getElementById('ls-filter-method')?.addEventListener('change', (e) => { ui.listenMethodFilter = e.target.value; render(); });
+      document.getElementById('ls-filter-fav')?.addEventListener('change', (e) => { ui.listenShowOnlyFav = e.target.checked; render(); });
+      container.querySelectorAll('[data-edit-ls]').forEach((b) => b.addEventListener('click', () => { ui.editingSessionId = b.dataset.editLs; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+      container.querySelectorAll('[data-del-ls]').forEach((b) => b.addEventListener('click', () => {
+        const target = db.listening_sessions.find((s) => s.id === b.dataset.delLs);
+        if (!target) return;
+        openConfirm({
+          title: '聴取記録を削除しますか？',
+          message: `番組名：${target.programName}\n日付：${target.date}\n聴取時間：${formatMinutes(target.durationMinutes)}\n\n削除するとホーム・分析・マイページの統計からも即座に除外されます。`,
+          confirmLabel: '削除する',
+          onConfirm: () => {
+            db.listening_sessions = db.listening_sessions.filter((s) => s.id !== target.id);
+            if (ui.editingSessionId === target.id) ui.editingSessionId = null;
+            saveDB();
+            render();
+            showToast('聴取記録を削除しました', 'info');
+          },
+        });
+      }));
+    }
+
+    /**
+     * TAB 3: 投稿記録
+     */
+    function renderSubmissions(container) {
+      const rateInfo = calcAdoptionRate(db.submissions);
+      const editTarget = ui.editingSubmissionId ? db.submissions.find((s) => s.id === ui.editingSubmissionId) : null;
+      const f = editTarget || { programId: '', programName: '', postDate: todayStr(), cornerName: '', theme: '', emailTitle: '', body: '', result: 'pending', readDate: '', episodeInfo: '', adoptedImpression: '' };
+      const filtered = [...db.submissions].filter((s) => ui.subFilter === 'all' || s.result === ui.subFilter).sort((a, b) => (b.postDate || '').localeCompare(a.postDate || ''));
+
+      container.innerHTML = `
+        <section class="grid grid-cols-3 gap-3">
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft text-center">
+            <p class="text-[11px] font-semibold text-slate-500">総投稿数</p>
+            <p class="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">${db.submissions.length}</p>
+          </div>
+          <div class="bg-white border border-amber-200 rounded-3xl p-4 shadow-soft text-center">
+            <p class="text-[11px] font-semibold text-amber-600">採用数</p>
+            <p class="text-2xl font-extrabold text-amber-500 mt-1 tabular-nums">${rateInfo.adopted}</p>
+          </div>
+          <div class="bg-white border border-purple-200 rounded-3xl p-4 shadow-soft text-center">
+            <p class="text-[11px] font-semibold text-purple-600">採用率</p>
+            <p class="text-2xl font-extrabold text-purple-600 mt-1 tabular-nums">${rateInfo.rate === null ? '—' : rateInfo.rate + '%'}</p>
+          </div>
+        </section>
+
+        <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-900">${editTarget ? '投稿記録を編集' : 'メール投稿を記録'}</h2>
+            ${editTarget ? `<button type="button" id="sb-cancel-edit" class="text-xs font-bold text-slate-500 px-2.5 py-1 rounded-lg bg-slate-100">キャンセル</button>` : ''}
+          </div>
+          <form id="sub-form" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <select id="sb-prog-select" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs">
+                <option value="">登録番組から選択</option>
+                ${db.programs.map((p) => `<option value="${escapeHtml(p.id)}" ${f.programId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+              </select>
+              <input type="text" id="sb-prog-name" value="${escapeHtml(f.programName)}" required placeholder="番組名 *" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs" />
+              <input type="date" id="sb-post-date" min="2020-01-01" max="2050-12-31" value="${escapeHtml(f.postDate)}" required class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs tabular-nums" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input type="text" id="sb-corner" value="${escapeHtml(f.cornerName)}" placeholder="コーナー名" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs" />
+              <input type="text" id="sb-theme" value="${escapeHtml(f.theme)}" placeholder="投稿テーマ" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs" />
+            </div>
+            <input type="text" id="sb-title" value="${escapeHtml(f.emailTitle)}" placeholder="メールタイトル・件名" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs" />
+            <textarea id="sb-body" rows="4" placeholder="メール本文" class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs">${escapeHtml(f.body)}</textarea>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <select id="sb-result" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs font-bold">
+                ${SUBMISSION_RESULTS.map((r) => `<option value="${r.id}" ${f.result === r.id ? 'selected' : ''}>${escapeHtml(r.label)}</option>`).join('')}
+              </select>
+              <input type="date" id="sb-read-date" min="2020-01-01" max="2050-12-31" value="${escapeHtml(f.readDate)}" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs tabular-nums" />
+              <input type="text" id="sb-ep" value="${escapeHtml(f.episodeInfo)}" placeholder="放送回（例：#125）" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs" />
+            </div>
+            <textarea id="sb-adopted-imp" rows="2" placeholder="採用されたときの感想" class="w-full rounded-xl bg-amber-50/50 border border-amber-200 px-3 py-2.5 text-xs">${escapeHtml(f.adoptedImpression)}</textarea>
+            <div class="flex justify-end">
+              <button type="submit" class="px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-bold shadow-md">${editTarget ? '変更を保存' : '投稿記録を保存'}</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="space-y-3">
+          <div class="flex flex-wrap gap-2">
+            ${[{ id: 'all', label: 'すべて' }, ...SUBMISSION_RESULTS].map((r) => `
+              <button type="button" data-sb-filter="${r.id}" class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition ${
+                ui.subFilter === r.id ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600'
+              }">${escapeHtml(r.label)}</button>
+            `).join('')}
+          </div>
+          ${filtered.length === 0 ? `<div class="bg-white border border-slate-200 rounded-3xl p-8 text-center text-xs text-slate-400">該当する投稿記録がありません</div>` : filtered.map((s) => {
+            const r = SUBMISSION_RESULTS.find((x) => x.id === s.result) || SUBMISSION_RESULTS[0];
+            const isAd = s.result === 'adopted';
+            return `
+              <article class="rounded-3xl p-4 shadow-soft space-y-2 border ${isAd ? 'bg-amber-50/60 border-amber-300' : 'bg-white border-slate-200'}">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${r.badge}">${isAd ? '🏆 ' : ''}${escapeHtml(r.label)}</span>
+                      <span class="text-[11px] text-slate-500 tabular-nums">${escapeHtml(s.postDate)}</span>
+                    </div>
+                    <h3 class="text-sm font-extrabold text-slate-900">${escapeHtml(s.emailTitle || s.cornerName || '（無題のメール）')}</h3>
+                    <p class="text-[11px] text-slate-500">${escapeHtml(s.programName)}</p>
+                  </div>
+                  <div class="flex gap-1.5">
+                    <button type="button" data-edit-sb="${escapeHtml(s.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">編集</button>
+                    <button type="button" data-del-sb="${escapeHtml(s.id)}" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-xs font-bold text-rose-600">削除</button>
+                  </div>
+                </div>
+                ${s.body ? `<p class="text-xs text-slate-700 bg-white rounded-2xl p-3 border border-slate-100 whitespace-pre-line">${escapeHtml(s.body)}</p>` : ''}
+                ${s.adoptedImpression ? `<p class="text-xs text-amber-800 bg-amber-100/70 rounded-xl p-2.5">🏆 ${escapeHtml(s.adoptedImpression)}</p>` : ''}
+              </article>
+            `;
+          }).join('')}
+        </section>
+      `;
+
+      document.getElementById('sb-prog-select')?.addEventListener('change', (e) => {
+        const p = db.programs.find((x) => x.id === e.target.value);
+        if (p) document.getElementById('sb-prog-name').value = p.name;
+      });
+      document.getElementById('sb-cancel-edit')?.addEventListener('click', () => { ui.editingSubmissionId = null; render(); });
+      document.getElementById('sub-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const progName = document.getElementById('sb-prog-name').value.trim();
+        const postDate = document.getElementById('sb-post-date').value;
+        if (!progName || !postDate) { showToast('必須項目を入力してください', 'error'); return; }
+        const rec = {
+          id: editTarget ? editTarget.id : uuid(),
+          programId: document.getElementById('sb-prog-select').value || '',
+          programName: progName,
+          postDate,
+          cornerName: document.getElementById('sb-corner').value.trim(),
+          theme: document.getElementById('sb-theme').value.trim(),
+          emailTitle: document.getElementById('sb-title').value.trim(),
+          body: document.getElementById('sb-body').value.trim(),
+          result: document.getElementById('sb-result').value,
+          readDate: document.getElementById('sb-read-date').value,
+          episodeInfo: document.getElementById('sb-ep').value.trim(),
+          adoptedImpression: document.getElementById('sb-adopted-imp').value.trim(),
+          createdAt: editTarget ? editTarget.createdAt : nowIso(),
+          updatedAt: nowIso(),
+        };
+        if (editTarget) db.submissions = db.submissions.map((s) => (s.id === editTarget.id ? rec : s));
+        else db.submissions.push(rec);
+        ui.editingSubmissionId = null; saveDB(); render(); showToast('保存しました', 'success');
+      });
+      container.querySelectorAll('[data-sb-filter]').forEach((b) => b.addEventListener('click', () => { ui.subFilter = b.dataset.sbFilter; render(); }));
+      container.querySelectorAll('[data-edit-sb]').forEach((b) => b.addEventListener('click', () => { ui.editingSubmissionId = b.dataset.editSb; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+      container.querySelectorAll('[data-del-sb]').forEach((b) => b.addEventListener('click', () => {
+        openConfirm({ title: '投稿記録を削除しますか？', message: '採用率の集計からも除外されます。', onConfirm: () => {
+          db.submissions = db.submissions.filter((s) => s.id !== b.dataset.delSb);
+          saveDB(); render(); showToast('削除しました', 'info');
+        }});
+      }));
+    }
+
+    /**
+     * TAB 4: 分析・カレンダー＆イベント・Wrapped
+     */
+    function renderAnalytics(container) {
+      const subTabs = [
+        { id: 'monthly', label: '月間分析' },
+        { id: 'yearly', label: '年間分析' },
+        { id: 'calendar', label: 'カレンダー＆イベント' },
+        { id: 'wrapped', label: 'Wrapped' },
+      ];
+      container.innerHTML = `
+        <div class="flex gap-1.5 overflow-x-auto pb-1">
+          ${subTabs.map((t) => `
+            <button type="button" data-an-sub="${t.id}" class="px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap border transition ${
+              ui.analyticsSubTab === t.id ? 'bg-blue-600 border-blue-600 text-white shadow-sm' : 'bg-white border-slate-200 text-slate-600'
+            }">${escapeHtml(t.label)}</button>
+          `).join('')}
+        </div>
+        <div id="analytics-body" class="space-y-4"></div>
+      `;
+      container.querySelectorAll('[data-an-sub]').forEach((b) => b.addEventListener('click', () => { ui.analyticsSubTab = b.dataset.anSub; render(); }));
+
+      const body = document.getElementById('analytics-body');
+      if (ui.analyticsSubTab === 'monthly') renderAnalyticsMonthly(body);
+      else if (ui.analyticsSubTab === 'yearly') renderAnalyticsYearly(body);
+      else if (ui.analyticsSubTab === 'calendar') renderAnalyticsCalendar(body);
+      else renderAnalyticsWrapped(body);
+    }
+
+    function renderAnalyticsMonthly(body) {
+      const y = ui.selectedYear;
+      const m = ui.selectedMonth;
+      const ym = `${y}-${String(m).padStart(2, '0')}`;
+      const prevD = new Date(y, m - 2, 1);
+      const prevYM = `${prevD.getFullYear()}-${String(prevD.getMonth() + 1).padStart(2, '0')}`;
+
+      const sessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(ym));
+      const prevSessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(prevYM));
+      const subs = db.submissions.filter((s) => (s.postDate || '').startsWith(ym));
+      const adopted = subs.filter((s) => s.result === 'adopted').length;
+
+      const totalMin = sessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+      const diffMin = totalMin - prevSessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+
+      const progTotals = {};
+      sessions.forEach((s) => { progTotals[s.programName] = (progTotals[s.programName] || 0) + (Number(s.durationMinutes) || 0); });
+      const progRank = Object.entries(progTotals).sort((a, b) => b[1] - a[1]);
+
+      const weeks = [0, 0, 0, 0, 0];
+      sessions.forEach((s) => { const d = Number((s.date || '').split('-')[2]) || 1; weeks[Math.min(4, Math.floor((d - 1) / 7))] += Number(s.durationMinutes) || 0; });
+
+      body.innerHTML = `
+        <div class="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-3 shadow-soft">
+          <button type="button" id="an-prev-m" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">◀ 前月</button>
+          <span class="text-sm font-extrabold text-slate-900 tabular-nums">${y}年 ${m}月</span>
+          <button type="button" id="an-next-m" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">翌月 ▶</button>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">総聴取時間</p><p class="text-lg font-extrabold text-slate-900 tabular-nums mt-1">${escapeHtml(formatMinutes(totalMin))}</p><p class="text-[10px] font-bold mt-1 ${diffMin >= 0 ? 'text-emerald-600' : 'text-rose-600'}">前月比 ${diffMin >= 0 ? '+' : ''}${escapeHtml(formatMinutes(diffMin))}</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">聴取回数</p><p class="text-lg font-extrabold text-blue-600 tabular-nums mt-1">${sessions.length}回</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">月間投稿</p><p class="text-lg font-extrabold text-purple-600 tabular-nums mt-1">${subs.length}件</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">月間採用</p><p class="text-lg font-extrabold text-amber-500 tabular-nums mt-1">${adopted}件</p></div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2">
+          <h3 class="text-xs font-extrabold text-slate-900">週別聴取時間（分）</h3>
+          <div class="h-52"><canvas id="chart-weekly"></canvas></div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2.5">
+          <h3 class="text-xs font-extrabold text-slate-900">番組別聴取時間ランキング</h3>
+          ${progRank.length === 0 ? `<p class="text-xs text-slate-400 py-4 text-center">データなし</p>` : progRank.map(([name, min], idx) => `
+            <div class="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2.5"><span class="font-bold text-slate-900 truncate"><span class="text-blue-600 mr-2 tabular-nums">#${idx + 1}</span>${escapeHtml(name)}</span><span class="text-slate-600 font-semibold tabular-nums">${escapeHtml(formatMinutes(min))}</span></div>
+          `).join('')}
+        </div>
+      `;
+
+      document.getElementById('an-prev-m').addEventListener('click', () => {
+        if (ui.selectedMonth === 1) { if (ui.selectedYear > MIN_YEAR) { ui.selectedMonth = 12; ui.selectedYear -= 1; } } else ui.selectedMonth -= 1;
+        render();
+      });
+      document.getElementById('an-next-m').addEventListener('click', () => {
+        if (ui.selectedMonth === 12) { if (ui.selectedYear < MAX_YEAR) { ui.selectedMonth = 1; ui.selectedYear += 1; } } else ui.selectedMonth += 1;
+        render();
+      });
+
+      const ctx = document.getElementById('chart-weekly');
+      if (ctx && window.Chart) {
+        activeCharts.push(new Chart(ctx, {
+          type: 'bar',
+          data: { labels: ['第1週', '第2週', '第3週', '第4週', '第5週'], datasets: [{ data: weeks, backgroundColor: '#2563EB', borderRadius: 8 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#F1F5F9' } } } },
+        }));
+      }
+    }
+
+    function renderAnalyticsYearly(body) {
+      const y = ui.selectedYear;
+      const sessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(String(y)));
+      const subs = db.submissions.filter((s) => (s.postDate || '').startsWith(String(y)));
+      const rateInfo = calcAdoptionRate(subs);
+      const totalMin = sessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+      const moMins = Array(12).fill(0);
+      sessions.forEach((s) => { const mo = Number((s.date || '').split('-')[1]); if (mo >= 1 && mo <= 12) moMins[mo - 1] += Number(s.durationMinutes) || 0; });
+      const topMoVal = Math.max(...moMins);
+      const topMoIdx = topMoVal > 0 ? moMins.indexOf(topMoVal) : -1;
+
+      body.innerHTML = `
+        <div class="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-3 shadow-soft">
+          <span class="text-xs font-bold text-slate-600">対象年（2020〜2050年）</span>
+          <select id="yr-select" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-900 tabular-nums"></select>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">年間聴取時間</p><p class="text-lg font-extrabold text-slate-900 tabular-nums mt-1">${escapeHtml(formatMinutes(totalMin))}</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">年間聴取回数</p><p class="text-lg font-extrabold text-blue-600 tabular-nums mt-1">${sessions.length}回</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">投稿 / 採用</p><p class="text-lg font-extrabold text-amber-500 tabular-nums mt-1">${subs.length} / ${rateInfo.adopted}</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">最も聴いた月</p><p class="text-lg font-extrabold text-purple-600 tabular-nums mt-1">${topMoIdx >= 0 ? (topMoIdx + 1) + '月' : '—'}</p></div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2">
+          <h3 class="text-xs font-extrabold text-slate-900">月別聴取時間グラフ（分）</h3>
+          <div class="h-56"><canvas id="chart-monthly"></canvas></div>
+        </div>
+      `;
+      const yrSel = document.getElementById('yr-select');
+      populateYearSelect(yrSel, y);
+      yrSel.addEventListener('change', (e) => { ui.selectedYear = Number(e.target.value); render(); });
+
+      const ctx = document.getElementById('chart-monthly');
+      if (ctx && window.Chart) {
+        activeCharts.push(new Chart(ctx, {
+          type: 'line',
+          data: { labels: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'], datasets: [{ data: moMins, borderColor: '#7C3AED', backgroundColor: 'rgba(124,58,237,0.1)', fill: true, tension: 0.35 }] },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#F1F5F9' } } } },
+        }));
+      }
+    }
+
+    function renderAnalyticsCalendar(body) {
+      const y = ui.calYear;
+      const m = ui.calMonth;
+      const firstDow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const cells = [];
+      for (let i = 0; i < firstDow; i++) cells.push({ empty: true });
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const dayLogs = db.listening_sessions.filter((s) => s.date === ds);
+        cells.push({ empty: false, d, ds, count: dayLogs.length, dayMin: dayLogs.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0), hasMemo: dayLogs.some((s) => s.impression || s.content), evs: getEventsOnDate(ds) });
+      }
+      const selLogs = db.listening_sessions.filter((s) => s.date === ui.calSelectedDate);
+      const selEvs = getEventsOnDate(ui.calSelectedDate);
+      const editEv = ui.editingEventId ? db.calendar_events.find((e) => e.id === ui.editingEventId) : null;
+      const monthEvents = [...db.calendar_events]
+        .filter((ev) => {
+          const ymPrefix = `${y}-${String(m).padStart(2, '0')}`;
+          const startYM = (ev.startDate || '').slice(0, 7);
+          const endYM = (ev.endDate || ev.startDate || '').slice(0, 7);
+          return startYM <= ymPrefix && endYM >= ymPrefix;
+        })
+        .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
+
+      const formatEventPeriod = (ev) => {
+        const end = ev.endDate || ev.startDate;
+        return end && end !== ev.startDate ? `${ev.startDate} 〜 ${end}` : ev.startDate;
+      };
+
+      const deleteCalendarEventWithConfirm = (ev) => {
+        if (!ev) return;
+        openConfirm({
+          title: 'カレンダーの予定を削除しますか？',
+          message: `イベント名：${ev.title}\n期間：${formatEventPeriod(ev)}\n\nカレンダー表示とイベント一覧から削除されます。`,
+          confirmLabel: '削除する',
+          onConfirm: () => {
+            db.calendar_events = db.calendar_events.filter((item) => item.id !== ev.id);
+            if (ui.editingEventId === ev.id) ui.editingEventId = null;
+            saveDB();
+            render();
+            showToast('カレンダーの予定を削除しました', 'info');
+          },
+        });
+      };
+
+      body.innerHTML = `
+        <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="cal-prev" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold">◀</button>
+            <div class="flex items-center gap-2">
+              <select id="cal-year-sel" class="rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-1 text-xs font-bold tabular-nums"></select>
+              <select id="cal-month-sel" class="rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-1 text-xs font-bold tabular-nums">
+                ${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === m ? 'selected' : ''}>${i + 1}月</option>`).join('')}
+              </select>
+            </div>
+            <button type="button" id="cal-next" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold">▶</button>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400"><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-blue-500">土</div><div class="text-rose-500">日</div></div>
+          <div class="grid grid-cols-7 gap-1">
+            ${cells.map((c) => {
+              if (c.empty) return `<div class="min-h-[54px]"></div>`;
+              const isSel = c.ds === ui.calSelectedDate;
+              return `
+                <button type="button" data-cal-ds="${c.ds}" class="min-h-[56px] rounded-xl p-1 text-left border flex flex-col justify-between transition ${isSel ? 'border-blue-600 bg-blue-50' : c.count > 0 ? 'border-slate-200 bg-slate-50' : 'border-slate-100 bg-white'}">
+                  <div class="flex items-center justify-between"><span class="text-[11px] font-bold tabular-nums ${isSel ? 'text-blue-700' : 'text-slate-700'}">${c.d}</span>${c.hasMemo ? '<span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>' : ''}</div>
+                  <div class="space-y-0.5">
+                    ${c.evs.slice(0, 1).map((ev) => `<div class="h-1.5 rounded-full w-full" style="background:${ev.color}"></div>`).join('')}
+                    ${c.count > 0 ? `<p class="text-[9px] text-blue-600 font-bold tabular-nums leading-none">${c.count}件/${c.dayMin}m</p>` : ''}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft space-y-2.5">
+          <div class="flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-900 tabular-nums">${escapeHtml(ui.calSelectedDate)} の記録</h3><button type="button" id="cal-add-log" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold">＋ この日に記録</button></div>
+          ${selEvs.map((ev) => {
+            const typeObj = EVENT_TYPES.find((t) => t.id === ev.type);
+            return `
+              <div class="rounded-2xl p-2.5 text-xs text-slate-800 border border-slate-200 flex items-center justify-between gap-2" style="background:${ev.color}18">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${ev.color}"></span>
+                  <div class="min-w-0">
+                    <p class="font-bold text-slate-900 truncate">${escapeHtml(ev.title)}</p>
+                    <p class="text-[10px] text-slate-500 tabular-nums">${escapeHtml(typeObj?.label || 'イベント')} ・ ${escapeHtml(formatEventPeriod(ev))}</p>
+                  </div>
+                </div>
+                <button type="button" data-del-ev="${escapeHtml(ev.id)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 shrink-0 transition"><i data-lucide="trash-2" class="w-3 h-3"></i><span>削除</span></button>
+              </div>
+            `;
+          }).join('')}
+          ${selLogs.length === 0 ? `<p class="text-xs text-slate-400 py-2">記録がありません</p>` : selLogs.map((s) => `<div class="bg-slate-50 rounded-xl p-2.5 text-xs"><strong class="text-slate-900">${escapeHtml(s.programName)}</strong> (${escapeHtml(formatMinutes(s.durationMinutes))})</div>`).join('')}
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-slate-900">${editEv ? 'カレンダーイベントを編集' : 'カレンダーイベント管理'}</h3>
+            ${editEv ? `<button type="button" id="ev-cancel-edit" class="text-xs font-bold text-slate-500 px-2.5 py-1 rounded-lg bg-slate-100">キャンセル</button>` : ''}
+          </div>
+          <form id="ev-form" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" id="ev-title" required value="${escapeHtml(editEv?.title || '')}" placeholder="イベント名（例：スペシャルウィーク）" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs" />
+            <select id="ev-type" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs">${EVENT_TYPES.map((t) => `<option value="${t.id}" ${editEv?.type === t.id ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}</select>
+            <input type="date" id="ev-start" min="2020-01-01" max="2050-12-31" required value="${escapeHtml(editEv?.startDate || ui.calSelectedDate)}" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs tabular-nums" />
+            <input type="date" id="ev-end" min="2020-01-01" max="2050-12-31" value="${escapeHtml(editEv?.endDate || ui.calSelectedDate)}" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs tabular-nums" />
+            <div class="sm:col-span-2 flex justify-end gap-2"><button type="submit" class="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-bold">${editEv ? '変更を保存' : 'イベント登録'}</button></div>
+          </form>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <h4 class="text-xs font-extrabold text-slate-700 tabular-nums">${y}年${m}月の登録済みイベント（${monthEvents.length}件）</h4>
+            ${monthEvents.length === 0
+              ? `<p class="text-xs text-slate-400 py-2">この月に表示されるイベントはありません</p>`
+              : monthEvents.map((ev) => {
+                  const typeObj = EVENT_TYPES.find((t) => t.id === ev.type);
+                  return `
+                    <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-3 h-3 rounded-full shrink-0" style="background:${ev.color}"></span>
+                        <div class="min-w-0">
+                          <p class="text-xs font-bold text-slate-900 truncate">${escapeHtml(ev.title)}</p>
+                          <p class="text-[11px] text-slate-500 tabular-nums">${escapeHtml(typeObj?.label || 'イベント')} ・ ${escapeHtml(formatEventPeriod(ev))}</p>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-edit-ev="${escapeHtml(ev.id)}" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100 transition">編集</button>
+                        <button type="button" data-del-ev="${escapeHtml(ev.id)}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 transition"><i data-lucide="trash-2" class="w-3 h-3"></i><span>削除</span></button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')
+            }
+          </div>
+        </div>
+      `;
+
+      const cy = document.getElementById('cal-year-sel');
+      populateYearSelect(cy, y);
+      cy.addEventListener('change', (e) => { ui.calYear = Number(e.target.value); render(); });
+      document.getElementById('cal-month-sel').addEventListener('change', (e) => { ui.calMonth = Number(e.target.value); render(); });
+      document.getElementById('cal-prev').addEventListener('click', () => { if (ui.calMonth === 1) { if (ui.calYear > MIN_YEAR) { ui.calMonth = 12; ui.calYear -= 1; } } else ui.calMonth -= 1; render(); });
+      document.getElementById('cal-next').addEventListener('click', () => { if (ui.calMonth === 12) { if (ui.calYear < MAX_YEAR) { ui.calMonth = 1; ui.calYear += 1; } } else ui.calMonth += 1; render(); });
+      body.querySelectorAll('[data-cal-ds]').forEach((b) => b.addEventListener('click', () => { ui.calSelectedDate = b.dataset.calDs; render(); }));
+      document.getElementById('cal-add-log').addEventListener('click', () => { ui.listenFormPrefill = { date: ui.calSelectedDate }; ui.tab = 'listening'; render(); });
+      document.getElementById('ev-cancel-edit')?.addEventListener('click', () => { ui.editingEventId = null; render(); });
+      body.querySelectorAll('[data-edit-ev]').forEach((b) => b.addEventListener('click', () => {
+        ui.editingEventId = b.dataset.editEv;
+        render();
+      }));
+      body.querySelectorAll('[data-del-ev]').forEach((b) => b.addEventListener('click', () => {
+        const target = db.calendar_events.find((item) => item.id === b.dataset.delEv);
+        deleteCalendarEventWithConfirm(target);
+      }));
+      document.getElementById('ev-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const typeId = document.getElementById('ev-type').value;
+        const typeObj = EVENT_TYPES.find((t) => t.id === typeId) || EVENT_TYPES[0];
+        const sd = document.getElementById('ev-start').value;
+        const ed = document.getElementById('ev-end').value || sd;
+        const evRecord = {
+          id: editEv ? editEv.id : uuid(),
+          title: document.getElementById('ev-title').value.trim(),
+          type: typeId,
+          color: typeObj.color,
+          startDate: sd,
+          endDate: ed >= sd ? ed : sd,
+          createdAt: editEv ? editEv.createdAt : nowIso(),
+          updatedAt: nowIso(),
+        };
+        if (editEv) {
+          db.calendar_events = db.calendar_events.map((item) => (item.id === editEv.id ? evRecord : item));
+          ui.editingEventId = null;
+          showToast('イベントを更新しました', 'success');
+        } else {
+          db.calendar_events.push(evRecord);
+          showToast('イベントを登録しました', 'success');
+        }
+        saveDB();
+        render();
+      });
+    }
+
+    function renderAnalyticsWrapped(body) {
+      const y = String(ui.selectedYear);
+      const sessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(y));
+      const subs = db.submissions.filter((s) => (s.postDate || '').startsWith(y));
+      const totalMin = sessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+      const adoptedList = subs.filter((s) => s.result === 'adopted');
+
+      body.innerHTML = `
+        <div class="wrapped-card-1 rounded-3xl p-6 sm:p-8 text-white shadow-xl space-y-2">
+          <p class="text-xs font-bold uppercase tracking-widest opacity-85">RADIO LOG WRAPPED ${y}</p>
+          <h3 class="text-2xl font-extrabold">あなたの${y}年のラジオ活動</h3>
+          <p class="text-4xl font-black tabular-nums pt-1">${escapeHtml(formatMinutes(totalMin))}</p>
+          <p class="text-xs opacity-90">全${sessions.length}回の聴取・投稿${subs.length}件・採用${adoptedList.length}件</p>
+        </div>
+      `;
+    }
+
+    /**
+     * TAB 5: マイページ・番組管理・目標・データ管理
+     */
+    function renderMyPage(container) {
+      const editProg = ui.editingProgramId ? db.programs.find((p) => p.id === ui.editingProgramId) : null;
+      const parsedTime = parseBroadcastTime(editProg?.broadcastTime || '');
+      const btStartVal = editProg?.broadcastStart || parsedTime.start || '';
+      const btEndVal = editProg?.broadcastEnd || parsedTime.end || '';
+      container.innerHTML = `
+        <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-4">
+          <h2 class="text-sm font-extrabold text-slate-900">番組管理（マスタ・帯番組編成）</h2>
+          <form id="prog-form" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" id="pg-name" required value="${escapeHtml(editProg?.name || '')}" placeholder="番組名 *" class="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs" />
+              <input type="text" id="pg-station" value="${escapeHtml(editProg?.station || '')}" placeholder="放送局" class="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs" />
+              <input type="text" id="pg-genre" value="${escapeHtml(editProg?.genre || '')}" placeholder="ジャンル・タグ" class="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs" />
+              <div class="flex items-center gap-1.5">
+                <select id="pg-time-start" aria-label="放送開始時刻" class="flex-1 rounded-xl bg-white border border-slate-200 px-2.5 py-2 text-xs text-slate-800 tabular-nums">
+                  <option value="">開始時刻（不定期）</option>
+                  ${BROADCAST_TIME_OPTIONS.map((t) => `<option value="${t}" ${btStartVal === t ? 'selected' : ''}>${t}</option>`).join('')}
+                </select>
+                <span class="text-xs font-bold text-slate-400">〜</span>
+                <select id="pg-time-end" aria-label="放送終了時刻" class="flex-1 rounded-xl bg-white border border-slate-200 px-2.5 py-2 text-xs text-slate-800 tabular-nums">
+                  <option value="">終了時刻</option>
+                  ${BROADCAST_TIME_OPTIONS.map((t) => `<option value="${t}" ${btEndVal === t ? 'selected' : ''}>${t}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="flex gap-4 text-xs font-semibold text-slate-700">
+              <label class="flex items-center gap-1.5"><input type="radio" name="pg-mode" value="fixed" ${(!editProg || editProg.personalityMode !== 'weekly') ? 'checked' : ''} /> 固定</label>
+              <label class="flex items-center gap-1.5"><input type="radio" name="pg-mode" value="weekly" ${editProg?.personalityMode === 'weekly' ? 'checked' : ''} /> 曜日別（帯番組）</label>
+            </div>
+            <div id="pg-fixed-box" class="${editProg?.personalityMode === 'weekly' ? 'hidden' : ''}">
+              <input type="text" id="pg-personality" value="${escapeHtml(editProg?.personality || '')}" placeholder="パーソナリティ名" class="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+            <div id="pg-weekly-box" class="grid grid-cols-2 sm:grid-cols-4 gap-2 ${editProg?.personalityMode === 'weekly' ? '' : 'hidden'}">
+              ${DAYS_JP.map((d) => `<div class="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2 py-1.5"><span class="text-[11px] font-bold text-blue-600">${d.short}</span><input type="text" data-pg-dow="${d.key}" value="${escapeHtml(editProg?.weeklyPersonalities?.[d.key] || '')}" placeholder="${d.full}" class="w-full text-xs focus:outline-none" /></div>`).join('')}
+            </div>
+            <div class="flex justify-end"><button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">${editProg ? '更新' : '番組を登録'}</button></div>
+          </form>
+          <div class="space-y-2">
+            ${db.programs.map((p) => {
+              const pLogs = db.listening_sessions.filter((s) => s.programId === p.id || s.programName === p.name);
+              const pMin = pLogs.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+              return `<div class="bg-slate-50 border border-slate-100 rounded-2xl p-3 flex items-center justify-between gap-2"><div class="min-w-0"><p class="text-xs font-bold text-slate-900">${escapeHtml(p.name)}</p><p class="text-[11px] text-slate-500 tabular-nums">${p.broadcastTime ? escapeHtml(p.broadcastTime) + ' ・ ' : ''}聴取 ${pLogs.length}回 (${escapeHtml(formatMinutes(pMin))})</p></div><div class="flex items-center gap-2 shrink-0"><button type="button" data-edit-pg="${p.id}" class="text-xs font-bold text-blue-600">編集</button><button type="button" data-del-pg="${p.id}" class="text-xs font-bold text-rose-600">削除</button></div></div>`;
+            }).join('')}
+          </div>
+        </section>
+
+        <section class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-900">データ管理・目標設定</h2>
+            <button type="button" id="mp-edit-goal" class="text-xs font-bold text-blue-600 hover:underline">${ui.selectedYear}年の目標を編集</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" id="sync-now-btn" class="px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-700">今すぐSupabaseへ同期</button>
+            <button type="button" id="export-csv-ls" class="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700">聴取記録CSV出力</button>
+            <button type="button" id="export-json" class="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-700">JSONバックアップ</button>
+            <label class="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 text-center cursor-pointer">JSONから復元<input type="file" id="import-json" accept="application/json" class="hidden" /></label>
+            <button type="button" id="reset-all-data" class="sm:col-span-2 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-600">全データ削除</button>
+          </div>
+        </section>
+      `;
+
+      container.querySelectorAll('input[name="pg-mode"]').forEach((r) => r.addEventListener('change', () => {
+        document.getElementById('pg-fixed-box').classList.toggle('hidden', r.value === 'weekly');
+        document.getElementById('pg-weekly-box').classList.toggle('hidden', r.value !== 'weekly');
+      }));
+      document.getElementById('prog-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const mode = container.querySelector('input[name="pg-mode"]:checked').value;
+        const weekly = {};
+        container.querySelectorAll('[data-pg-dow]').forEach((inp) => { weekly[inp.dataset.pgDow] = inp.value.trim(); });
+        const btStart = document.getElementById('pg-time-start').value;
+        const btEnd = document.getElementById('pg-time-end').value;
+        const btLabel = btStart && btEnd ? `${btStart}〜${btEnd}` : (btStart ? `${btStart}〜` : '未設定・不定期');
+        const progObj = {
+          id: editProg ? editProg.id : uuid(),
+          name: document.getElementById('pg-name').value.trim(),
+          station: document.getElementById('pg-station').value.trim(),
+          genre: document.getElementById('pg-genre').value.trim(),
+          broadcastStart: btStart,
+          broadcastEnd: btEnd,
+          broadcastTime: btLabel,
+          personalityMode: mode,
+          personality: document.getElementById('pg-personality').value.trim(),
+          weeklyPersonalities: weekly,
+          createdAt: editProg ? editProg.createdAt : nowIso(),
+          updatedAt: nowIso(),
+        };
+        if (editProg) {
+          db.programs = db.programs.map((p) => (p.id === editProg.id ? progObj : p));
+          ui.editingProgramId = null;
+        } else {
+          db.programs.push(progObj);
+        }
+        saveDB(); render(); showToast(editProg ? '番組を更新しました' : '番組を登録しました', 'success');
+      });
+      container.querySelectorAll('[data-edit-pg]').forEach((b) => b.addEventListener('click', () => {
+        ui.editingProgramId = b.dataset.editPg;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }));
+      container.querySelectorAll('[data-del-pg]').forEach((b) => b.addEventListener('click', () => { db.programs = db.programs.filter((p) => p.id !== b.dataset.delPg); saveDB(); render(); }));
+      document.getElementById('mp-edit-goal').addEventListener('click', () => openGoalModal(ui.selectedYear));
+      document.getElementById('sync-now-btn')?.addEventListener('click', async () => {
+        const ok = await pushToSupabase(db, { showSuccessToast: true });
+        if (!ok) showToast('Supabase同期に失敗しました（通信またはRLS設定を確認してください）', 'error');
+      });
+      document.getElementById('export-csv-ls').addEventListener('click', () => {
+        const csv = '\uFEFF日付,番組名,時間(分)\n' + db.listening_sessions.map((s) => `${s.date},"${(s.programName || '').replace(/"/g, '""')}",${s.durationMinutes}`).join('\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `radio-log-${todayStr()}.csv`; a.click();
+      });
+      document.getElementById('export-json').addEventListener('click', () => {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' })); a.download = `radio-log-backup-${todayStr()}.json`; a.click();
+      });
+      document.getElementById('import-json').addEventListener('change', (e) => {
+        const file = e.target.files?.[0]; if (!file) return;
+        const r = new FileReader(); r.onload = () => {
+          try {
+            db = normalizeDB({ ...createEmptyDB(), ...JSON.parse(String(r.result)), lastModifiedAt: nowIso() });
+            saveDB();
+            render();
+            showToast('復元しました', 'success');
+          } catch { showToast('復元に失敗しました', 'error'); }
+        }; r.readAsText(file);
+      });
+      document.getElementById('reset-all-data').addEventListener('click', () => openConfirm({
+        title: '全データを削除しますか？',
+        message: 'すべての記録が削除されます。',
+        onConfirm: () => {
+          db = createEmptyDB();
+          saveDB();
+          render();
+          showToast('削除しました', 'info');
+        },
+      }));
+    }
+
+    /**
+     * 5. 初期化
+     */
+    document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => { ui.tab = btn.dataset.tab; render(); window.scrollTo({ top: 0 }); }));
+    document.getElementById('header-timer-jump')?.addEventListener('click', () => { ui.tab = 'listening'; render(); });
+    document.getElementById('header-year-select')?.addEventListener('change', (e) => {
+      ui.selectedYear = Number(e.target.value);
+      db.defaultYear = ui.selectedYear;
+      saveDB();
+      render();
+    });
+
+    startTimerTicker();
+    render();
+    pullFromSupabaseOnStartup();
+  </script>
+</body>
+</html>
