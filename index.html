@@ -1554,74 +1554,96 @@
       else renderAnalyticsWrapped(body);
     }
 
-    function renderAnalyticsMonthly(body) {
+        function renderAnalyticsMonthly(body) {
       const y = ui.selectedYear;
       const m = ui.selectedMonth;
       const ym = `${y}-${String(m).padStart(2, '0')}`;
-      const prevD = new Date(y, m - 2, 1);
-      const prevYM = `${prevD.getFullYear()}-${String(prevD.getMonth() + 1).padStart(2, '0')}`;
-
       const sessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(ym));
-      const prevSessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(prevYM));
       const subs = db.submissions.filter((s) => (s.postDate || '').startsWith(ym));
-      const adopted = subs.filter((s) => s.result === 'adopted').length;
-
+      const rateInfo = calcAdoptionRate(subs);
       const totalMin = sessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
-      const diffMin = totalMin - prevSessions.reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
 
       const progTotals = {};
-      sessions.forEach((s) => { progTotals[s.programName] = (progTotals[s.programName] || 0) + (Number(s.durationMinutes) || 0); });
-      const progRank = Object.entries(progTotals).sort((a, b) => b[1] - a[1]);
+      const persTotals = {};
+      sessions.forEach((s) => {
+        const min = Number(s.durationMinutes) || 0;
+        const progName = (s.programName || '').trim() || '未設定';
+        progTotals[progName] = (progTotals[progName] || 0) + min;
 
-      const weeks = [0, 0, 0, 0, 0];
-      sessions.forEach((s) => { const d = Number((s.date || '').split('-')[2]) || 1; weeks[Math.min(4, Math.floor((d - 1) / 7))] += Number(s.durationMinutes) || 0; });
+        const rawPers = (s.personality || '').trim();
+        if (!rawPers) {
+          persTotals['未設定'] = (persTotals['未設定'] || 0) + min;
+        } else {
+          const names = rawPers.split(/[、,]/).map((n) => n.trim()).filter(Boolean);
+          [...new Set(names)].forEach((name) => {
+            persTotals[name] = (persTotals[name] || 0) + min;
+          });
+        }
+      });
+      const progRank = Object.entries(progTotals).sort((a, b) => b[1] - a[1]);
+      const persRank = Object.entries(persTotals).sort((a, b) => b[1] - a[1]);
+
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const dayLabels = Array.from({ length: daysInMonth }, (_, i) => `${i + 1}日`);
+      const dayMins = Array.from({ length: daysInMonth }, (_, i) => {
+        const ds = `${ym}-${String(i + 1).padStart(2, '0')}`;
+        return sessions
+          .filter((s) => s.date === ds)
+          .reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
+      });
 
       body.innerHTML = `
-        <div class="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-3 shadow-soft">
-          <button type="button" id="an-prev-m" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">◀ 前月</button>
-          <span class="text-sm font-extrabold text-slate-900 tabular-nums">${y}年 ${m}月</span>
-          <button type="button" id="an-next-m" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">翌月 ▶</button>
+        <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl p-3 shadow-soft">
+          <span class="text-xs font-bold text-slate-600">対象年月</span>
+          <div class="flex items-center gap-2">
+            <select id="mo-year-select" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-900 tabular-nums"></select>
+            <select id="mo-month-select" class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-900 tabular-nums">
+              ${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === m ? 'selected' : ''}>${i + 1}月</option>`).join('')}
+            </select>
+          </div>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">総聴取時間</p><p class="text-lg font-extrabold text-slate-900 tabular-nums mt-1">${escapeHtml(formatMinutes(totalMin))}</p><p class="text-[10px] font-bold mt-1 ${diffMin >= 0 ? 'text-emerald-600' : 'text-rose-600'}">前月比 ${diffMin >= 0 ? '+' : ''}${escapeHtml(formatMinutes(diffMin))}</p></div>
-          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">聴取回数</p><p class="text-lg font-extrabold text-blue-600 tabular-nums mt-1">${sessions.length}回</p></div>
-          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">月間投稿</p><p class="text-lg font-extrabold text-purple-600 tabular-nums mt-1">${subs.length}件</p></div>
-          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">月間採用</p><p class="text-lg font-extrabold text-amber-500 tabular-nums mt-1">${adopted}件</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">月間聴取時間</p><p class="text-lg font-extrabold text-slate-900 tabular-nums mt-1">${escapeHtml(formatMinutes(totalMin))}</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">月間聴取回数</p><p class="text-lg font-extrabold text-blue-600 tabular-nums mt-1">${sessions.length}回</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">投稿 / 採用</p><p class="text-lg font-extrabold text-amber-500 tabular-nums mt-1">${subs.length} / ${rateInfo.adopted}</p></div>
+          <div class="bg-white border border-slate-200 rounded-3xl p-4 shadow-soft"><p class="text-[11px] text-slate-500">採用率</p><p class="text-lg font-extrabold text-purple-600 tabular-nums mt-1">${rateInfo.rate !== null ? rateInfo.rate + '%' : '—'}</p></div>
         </div>
 
         <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2">
-          <h3 class="text-xs font-extrabold text-slate-900">週別聴取時間（分）</h3>
-          <div class="h-52"><canvas id="chart-weekly"></canvas></div>
+          <h3 class="text-xs font-extrabold text-slate-900">日別聴取時間グラフ（分）</h3>
+          <div class="h-56"><canvas id="chart-daily"></canvas></div>
         </div>
 
         <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2.5">
-          <h3 class="text-xs font-extrabold text-slate-900">番組別聴取時間ランキング</h3>
+          <h3 class="text-xs font-extrabold text-slate-900">番組別聴取時間ランキング（${y}年${m}月）</h3>
           ${progRank.length === 0 ? `<p class="text-xs text-slate-400 py-4 text-center">データなし</p>` : progRank.map(([name, min], idx) => `
             <div class="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2.5"><span class="font-bold text-slate-900 truncate"><span class="text-blue-600 mr-2 tabular-nums">#${idx + 1}</span>${escapeHtml(name)}</span><span class="text-slate-600 font-semibold tabular-nums">${escapeHtml(formatMinutes(min))}</span></div>
           `).join('')}
         </div>
+
+        <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2.5">
+          <h3 class="text-xs font-extrabold text-slate-900">パーソナリティ別聴取時間ランキング（${y}年${m}月）</h3>
+          ${persRank.length === 0 ? `<p class="text-xs text-slate-400 py-4 text-center">データなし</p>` : persRank.map(([name, min], idx) => `
+            <div class="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2.5"><span class="font-bold text-slate-900 truncate"><span class="text-purple-600 mr-2 tabular-nums">#${idx + 1}</span>${escapeHtml(name)}</span><span class="text-slate-600 font-semibold tabular-nums">${escapeHtml(formatMinutes(min))}</span></div>
+          `).join('')}
+        </div>
       `;
 
-      document.getElementById('an-prev-m').addEventListener('click', () => {
-        if (ui.selectedMonth === 1) { if (ui.selectedYear > MIN_YEAR) { ui.selectedMonth = 12; ui.selectedYear -= 1; } } else ui.selectedMonth -= 1;
-        render();
-      });
-      document.getElementById('an-next-m').addEventListener('click', () => {
-        if (ui.selectedMonth === 12) { if (ui.selectedYear < MAX_YEAR) { ui.selectedMonth = 1; ui.selectedYear += 1; } } else ui.selectedMonth += 1;
-        render();
-      });
+      const moYearSel = document.getElementById('mo-year-select');
+      populateYearSelect(moYearSel, y);
+      moYearSel.addEventListener('change', (e) => { ui.selectedYear = Number(e.target.value); render(); });
+      document.getElementById('mo-month-select').addEventListener('change', (e) => { ui.selectedMonth = Number(e.target.value); render(); });
 
-      const ctx = document.getElementById('chart-weekly');
+      const ctx = document.getElementById('chart-daily');
       if (ctx && window.Chart) {
         activeCharts.push(new Chart(ctx, {
           type: 'bar',
-          data: { labels: ['第1週', '第2週', '第3週', '第4週', '第5週'], datasets: [{ data: weeks, backgroundColor: '#2563EB', borderRadius: 8 }] },
+          data: { labels: dayLabels, datasets: [{ data: dayMins, backgroundColor: '#2563EB', borderRadius: 6 }] },
           options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#F1F5F9' } } } },
         }));
       }
     }
-
     function renderAnalyticsYearly(body) {
       const y = ui.selectedYear;
       const sessions = db.listening_sessions.filter((s) => (s.date || '').startsWith(String(y)));
