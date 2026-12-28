@@ -1634,8 +1634,17 @@
       const topMoIdx = topMoVal > 0 ? moMins.indexOf(topMoVal) : -1;
 
       const progTotals = {};
-      sessions.forEach((s) => { progTotals[s.programName] = (progTotals[s.programName] || 0) + (Number(s.durationMinutes) || 0); });
+      const persTotals = {};
+      sessions.forEach((s) => {
+        const min = Number(s.durationMinutes) || 0;
+        const progName = (s.programName || '').trim() || '未設定';
+        progTotals[progName] = (progTotals[progName] || 0) + min;
+
+        const persName = (s.personality || '').trim() || '未設定';
+        persTotals[persName] = (persTotals[persName] || 0) + min;
+      });
       const progRank = Object.entries(progTotals).sort((a, b) => b[1] - a[1]);
+      const persRank = Object.entries(persTotals).sort((a, b) => b[1] - a[1]);
 
       body.innerHTML = `
         <div class="flex items-center justify-between bg-white border border-slate-200 rounded-2xl p-3 shadow-soft">
@@ -1656,6 +1665,12 @@
           <h3 class="text-xs font-extrabold text-slate-900">番組別聴取時間ランキング（${y}年）</h3>
           ${progRank.length === 0 ? `<p class="text-xs text-slate-400 py-4 text-center">データなし</p>` : progRank.map(([name, min], idx) => `
             <div class="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2.5"><span class="font-bold text-slate-900 truncate"><span class="text-blue-600 mr-2 tabular-nums">#${idx + 1}</span>${escapeHtml(name)}</span><span class="text-slate-600 font-semibold tabular-nums">${escapeHtml(formatMinutes(min))}</span></div>
+          `).join('')}
+        </div>
+        <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2.5">
+          <h3 class="text-xs font-extrabold text-slate-900">パーソナリティ別聴取時間ランキング（${y}年）</h3>
+          ${persRank.length === 0 ? `<p class="text-xs text-slate-400 py-4 text-center">データなし</p>` : persRank.map(([name, min], idx) => `
+            <div class="flex items-center justify-between text-xs bg-slate-50 rounded-xl px-3 py-2.5"><span class="font-bold text-slate-900 truncate"><span class="text-purple-600 mr-2 tabular-nums">#${idx + 1}</span>${escapeHtml(name)}</span><span class="text-slate-600 font-semibold tabular-nums">${escapeHtml(formatMinutes(min))}</span></div>
           `).join('')}
         </div>
       `;
