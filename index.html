@@ -192,18 +192,31 @@
     } catch (e) {
       console.warn('Supabase client init failed:', e);
     }
+
     (function setupManifest() {
       try {
-        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" ...`;
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563EB"/><stop offset="100%" stop-color="#9333EA"/></linearGradient></defs><rect width="192" height="192" rx="44" fill="url(#g)"/><circle cx="96" cy="96" r="50" fill="none" stroke="#FFFFFF" stroke-width="12"/><circle cx="96" cy="96" r="28" fill="none" stroke="#FFFFFF" stroke-width="10"/><circle cx="96" cy="96" r="10" fill="#FFFFFF"/></svg>`;
         const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
         const manifest = {
-          ...
+          name: 'RADIO LOG',
+          short_name: 'RADIO LOG',
+          description: '自分専用のラジオ・ポッドキャスト記録＆分析アプリ（2020〜2050年対応）',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F8FAFC',
+          theme_color: '#FFFFFF',
           icons: [
             { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
             { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' },
           ],
         };
-    
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const link = document.getElementById('dynamic-manifest');
+        if (link) link.href = URL.createObjectURL(blob);
+      } catch (e) {
+        console.warn('Manifest setup skipped:', e);
+      }
+    })();
 
     /**
      * ============================================================================
@@ -1541,7 +1554,7 @@
       else renderAnalyticsWrapped(body);
     }
 
-          function renderAnalyticsMonthly(body) {
+        function renderAnalyticsMonthly(body) {
       const y = ui.selectedYear;
       const m = ui.selectedMonth;
       const ym = `${y}-${String(m).padStart(2, '0')}`;
@@ -1579,13 +1592,6 @@
           .reduce((a, b) => a + (Number(b.durationMinutes) || 0), 0);
       });
 
-      const weekLabels = ['第1週', '第2週', '第3週', '第4週', '第5週'];
-      const weekMins = [0, 0, 0, 0, 0];
-      dayMins.forEach((min, idx) => {
-        const weekIdx = Math.min(4, Math.floor(idx / 7));
-        weekMins[weekIdx] += min;
-      });
-
       body.innerHTML = `
         <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl p-3 shadow-soft">
           <span class="text-xs font-bold text-slate-600">対象年月</span>
@@ -1609,11 +1615,6 @@
           <div class="h-56"><canvas id="chart-daily"></canvas></div>
         </div>
 
-        <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2">
-          <h3 class="text-xs font-extrabold text-slate-900">週別聴取時間グラフ（分）</h3>
-          <div class="h-52"><canvas id="chart-weekly"></canvas></div>
-        </div>
-
         <div class="bg-white border border-slate-200 rounded-3xl p-5 shadow-soft space-y-2.5">
           <h3 class="text-xs font-extrabold text-slate-900">番組別聴取時間ランキング（${y}年${m}月）</h3>
           ${progRank.length === 0 ? `<p class="text-xs text-slate-400 py-4 text-center">データなし</p>` : progRank.map(([name, min], idx) => `
@@ -1634,20 +1635,11 @@
       moYearSel.addEventListener('change', (e) => { ui.selectedYear = Number(e.target.value); render(); });
       document.getElementById('mo-month-select').addEventListener('change', (e) => { ui.selectedMonth = Number(e.target.value); render(); });
 
-      const dailyCtx = document.getElementById('chart-daily');
-      if (dailyCtx && window.Chart) {
-        activeCharts.push(new Chart(dailyCtx, {
+      const ctx = document.getElementById('chart-daily');
+      if (ctx && window.Chart) {
+        activeCharts.push(new Chart(ctx, {
           type: 'bar',
           data: { labels: dayLabels, datasets: [{ data: dayMins, backgroundColor: '#2563EB', borderRadius: 6 }] },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#F1F5F9' } } } },
-        }));
-      }
-
-      const weeklyCtx = document.getElementById('chart-weekly');
-      if (weeklyCtx && window.Chart) {
-        activeCharts.push(new Chart(weeklyCtx, {
-          type: 'bar',
-          data: { labels: weekLabels, datasets: [{ data: weekMins, backgroundColor: '#7C3AED', borderRadius: 8 }] },
           options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#F1F5F9' } } } },
         }));
       }
