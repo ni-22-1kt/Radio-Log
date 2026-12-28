@@ -1640,8 +1640,15 @@
         const progName = (s.programName || '').trim() || '未設定';
         progTotals[progName] = (progTotals[progName] || 0) + min;
 
-        const persName = (s.personality || '').trim() || '未設定';
-        persTotals[persName] = (persTotals[persName] || 0) + min;
+        const rawPers = (s.personality || '').trim();
+        if (!rawPers) {
+          persTotals['未設定'] = (persTotals['未設定'] || 0) + min;
+        } else {
+          const names = rawPers.split(/[、,]/).map((n) => n.trim()).filter(Boolean);
+          [...new Set(names)].forEach((name) => {
+            persTotals[name] = (persTotals[name] || 0) + min;
+          });
+        }
       });
       const progRank = Object.entries(progTotals).sort((a, b) => b[1] - a[1]);
       const persRank = Object.entries(persTotals).sort((a, b) => b[1] - a[1]);
